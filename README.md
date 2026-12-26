@@ -31,6 +31,9 @@ menu's **Demos** (Microsoft's demo launcher, `cdx.xbe`) is not translated; picki
 
 ## Playing
 
+**Experimental Android and Linux downloads** are on the [1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1) next to the Windows one;
+see [Android](#android-experimental) and [Steam Deck and Linux](#steam-deck-and-linux). On Windows:
+
 1. Download the latest `-win64.zip` from [Releases](../../releases) and unzip it anywhere. It is portable.
 2. Run `CrimsonSkies.exe`. The launcher opens: on its **Game** row, pick your own **Crimson Skies: High Road to
    Revenge** disc image (original Xbox, USA retail; `.iso`, a whole dump or an xiso) or the extracted game's
@@ -54,10 +57,11 @@ Needs Windows 10 or 11, 64-bit, and a Direct3D 12 GPU. The player guide is [rele
 
 ### Steam Deck and Linux
 
-**Linux PC, testers wanted:** there is an experimental native Linux build,
-[the 1.26.0 Linux test release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.26.0-linux-test2).
-It has not been run with a real graphics card or real sound, and flying and missions are untested. Its release notes
-say what you need and what to report. It does not support the Steam Deck or SteamOS yet.
+**Linux PC, testers wanted:** there is an experimental native Linux build (version 1.27.0), on the
+[1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1). It has had little testing: controllers, audible sound, saving and finishing a
+mission are untested. You need clang 16 or newer and a Vulkan driver; the
+[Linux test release notes](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.0-linux-test5) give the setup, the keys and an antivirus warning
+(one scanner of 65 flags one program in it). It does not support the Steam Deck or SteamOS yet.
 
 **Steam Deck:** use the Windows build, which runs under Proton at a steady 60 fps (it also works on a Linux PC):
 
@@ -75,7 +79,22 @@ fail to compile under Wine, the game says so in a message box.
 For longer battery life on the Deck: Render resolution 75% with Upscaling FSR 1 and Sharpening 50% looks close to
 native at 1280x800 and leaves the GPU more idle.
 
-The cheats work in the Linux and macOS source builds (`--cheat_ammo`, `settings.toml`, or F5 to F10 while you play); the 1.26.0 Linux test release does not have them yet.
+The cheats also work in the Linux build and the macOS source build (`--cheat_ammo`, `settings.toml`, or F5 to F10 while you play).
+
+### Android (experimental)
+
+`CrimsonSkies-Android-arm64.apk` (version 1.26.0) is on the [1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1). The app contains no
+game data: on first start the phone builds the game from your own disc image.
+
+1. You need a 64-bit ARM phone with Android 11 or newer and Vulkan 1.1, your own USA disc image (`.iso`), about 4.5 GB
+   free for it and 1 GB more for the app.
+2. Copy the `.iso` to the phone's Download folder, open the APK and allow the install.
+3. Tap **Choose disc image**, keep the screen on until **Play** appears (about 3 minutes on the tested phone).
+
+Bluetooth and USB controllers work, and touch controls show when none is connected. Cheats are on the start screen, or
+press **Select** (on screen: **BACK**) while playing. Do not move or delete the `.iso`; uninstalling the app deletes its
+saves. Tested on one phone only (Samsung Galaxy S23 FE); long sessions, heat and battery use are untested. The Android
+source code is not in this repository yet.
 
 ### macOS (experimental)
 
