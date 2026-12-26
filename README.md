@@ -16,7 +16,8 @@ reimplemented on Windows underneath. No emulator runs at play time.
 game's executable: a release translates the game's code on the player's own PC, from their own copy.
 
 **Status: complete.** The campaign runs with sound and saves, at 30 to 240 fps, in true widescreen (16:9 up
-to 32:9 ultrawide). Since 1.16.0 the port is feature complete: only bug fixes from here on. Known issue: the main
+to 32:9 ultrawide). The maintainer's own work is now mainly bug fixes; extras added since 1.16.0, such as stereoscopic 3D and VR, are
+experimental. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Known issue: the main
 menu's **Demos** (Microsoft's demo launcher, `cdx.xbe`) is not translated; picking it restarts the game with a note.
 [docs/MAINTAINING.md](docs/MAINTAINING.md) is the guide for anyone who works on it later.
 
