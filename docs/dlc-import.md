@@ -51,7 +51,9 @@ can be played. The European title update has the same data but another program, 
 - `dlc\installed\`: the imported files. This is the only place the import writes to.
 - `hdd\E\TDATA\4d530021\$C\<pack>` and `$u`: where the game looks for them, as on the console's hard disk. At each start with the DLC on
   they are put there (as a second name of the same file, or a copy if the drive cannot do that); with it off they are taken away.
-  Files that a player put there by hand are left alone.
+  Files that a player put there by hand stay when the DLC is off; when it is on, the imported ones take their place.
+- `hdd\dlc-update.txt`: the SHA-1 of the update's `contentmeta.xbx` that was put there, so that it can be taken away again, also after
+  the `dlc` folder was deleted.
 - Saves, the disc image and the game's files are not touched.
 
 ## Formats
@@ -73,6 +75,9 @@ update's changes to it, in memory, before the recompiler reads it:
 programs function by function. CMake puts the list in the executable. `config/game.toml` names `.updt` as a code section; without the
 DLC there is no such section, and the recompiler gives the same code as before.
 
+The update also brings data, `autoupdate.zip`, whose files win over the disc's, `ca/res/game.db` with a new campaign's start values among
+them.
+
 The sdk's part is one hook, `GameInfo::program`, called with the xbe before it is translated.
 
 ## Tests
@@ -84,5 +89,9 @@ The sdk's part is one hook, `GameInfo::program`, called with the xbe before it i
   Badlands with the Firebrand and Hellhound (System Link, two local players); Caverns in Split Screen. With an earlier build of the same
   merged program: a whole Gun Heist match on Lost Plateau with the Fury and Vampire. With the DLC off again, the modes, maps and planes
   looked at were the disc's.
+- With the Australian Xbox Store version's files: the port's own build of the merged program, and a whole Chicken Pox match on Lost
+  Plateau with the Fury and Vampire.
+- Without the title update: the three maps are listed in Split Screen (with the text of another map below them), and Lost Plateau flies.
+- The campaign with the DLC on and this build: the hangar with an older save, and the start of a new campaign's first mission.
 - Not tested: the launcher's file dialog, two PCs over a network, a game between players with and without the DLC, Xbox Live
-  replacements, and this build in a match with the other two supported programs.
+  replacements, and a match with the untouched USA disc program (its merge is only checked by SHA-1).

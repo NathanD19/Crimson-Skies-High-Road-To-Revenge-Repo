@@ -79,10 +79,11 @@ std::string Lower(std::string s) {
 
 fs::path Store() { return app::ExeDir() / "dlc" / "installed"; }
 // as the runtime names it (sdk runtime/app/main.cpp)
-fs::path HardDisk() {
+fs::path HddFolder() {
     int n = app::Instance();
-    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd")) / "E" / "TDATA" / "4d530021";
+    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
 }
+fs::path HardDisk() { return HddFolder() / "E" / "TDATA" / "4d530021"; }
 
 uint32_t U32(const Bytes& b, size_t at) {
     uint32_t v = 0;
@@ -287,7 +288,8 @@ void Place(const fs::path& from, const fs::path& to) {
     std::vector<fs::path> names;
     for (auto& e : fs::directory_iterator(from, ec)) {
         std::string name = Lower(Utf8(e.path().filename()));
-        if (name != kMeta && name.ends_with(".tmp") == false && !name.ends_with(".xbe")) names.push_back(e.path().filename());
+        if (name == kMeta || name.ends_with(".tmp") || name.ends_with(".xbe")) continue;
+        names.push_back(e.path().filename());
     }
     names.push_back(kMeta);  // last: the game skips a pack without it
     for (const fs::path& name : names) {
@@ -308,6 +310,47 @@ void TakeAway(const fs::path& from, const fs::path& to) {
         fs::remove(to / e.path().filename(), failed);
     }
     fs::remove(to, ec);  // when empty
+}
+
+std::string FileSha1(const fs::path& path) {
+    Bytes b;
+    return ReadFile(path, b) ? app::Sha1(b) : std::string();
+}
+
+// ---- the title update's data on the hard disk. The player may delete the dlc folder, so the contentmeta.xbx put there is
+// noted by its SHA-1
+
+fs::path UpdateNote() { return HddFolder() / "dlc-update.txt"; }
+
+// ours to remove or replace: as imported, or what the note says was put there
+bool UpdateIsOurs() {
+    std::string there = FileSha1(HardDisk() / "$u" / kMeta);
+    if (there.empty()) return false;
+    Bytes note;
+    if (ReadFile(UpdateNote(), note) && std::string(note.begin(), note.end()) == there) return true;
+    return there == FileSha1(Store() / "u" / kMeta);
+}
+
+void TakeUpdateAway() {
+    std::error_code ec;
+    fs::path to = HardDisk() / "$u";
+    if (UpdateIsOurs()) {
+        fs::remove(to / kMeta, ec);
+        fs::remove(to / kUpdateData, ec);
+        fs::remove(to, ec);  // when empty
+    }
+    fs::remove(UpdateNote(), ec);
+}
+
+void PlaceUpdate() {
+    const fs::path from = Store() / "u", to = HardDisk() / "$u";
+    std::string sha1 = FileSha1(from / kMeta);
+    if (sha1 != FileSha1(to / kMeta) && UpdateIsOurs()) TakeUpdateAway();
+    // before the files: a run stopped in between leaves nothing that is not known as ours
+    std::error_code ec;
+    fs::create_directories(HddFolder(), ec);
+    WriteFile(UpdateNote(), Bytes(sha1.begin(), sha1.end()));
+    Place(from, to);
 }
 
 // a whole argument, not a piece of a path; its value after '='
@@ -438,15 +481,16 @@ int Run() {
 
 void Prepare() {
     try {
+        const bool on = On();
+        // without the update's program its data must go too, also when the dlc folder was deleted by hand
+        on && HasUpdate() ? PlaceUpdate() : TakeUpdateAway();
         std::error_code ec;
         if (!fs::is_directory(Store(), ec)) return;
-        const bool on = On();
         for (const Pack& p : kPacks) {
             if (!HasPack(p)) continue;
             fs::path from = Store() / "c" / Hex(p.id), to = HardDisk() / "$C" / Hex(p.id);
             on ? Place(from, to) : TakeAway(from, to);
         }
-        if (HasUpdate()) on ? Place(Store() / "u", HardDisk() / "$u") : TakeAway(Store() / "u", HardDisk() / "$u");
         LOGR("dlc: %s (%s)", on ? "on" : "off", Check().Text().c_str());
     } catch (const std::exception& e) {
         LOGE("dlc: %s", e.what());
@@ -465,7 +509,7 @@ void Program(Bytes& xbe) {
     }
     LOGE("dlc: %s", error.c_str());
     // the update's data asks for its program
-    TakeAway(Store() / "u", HardDisk() / "$u");
+    TakeUpdateAway();
 }
 
 bool Start(const fs::path& source) {
