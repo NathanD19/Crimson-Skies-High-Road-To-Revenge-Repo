@@ -316,8 +316,7 @@ bool Switch(const std::string& now) {
 }
 
 bool On() {
-    const wchar_t* cmd = GetCommandLineW();
-    return std::wcsstr(cmd, L"--no-campaign-planes") ? false : std::wcsstr(cmd, L"--campaign-planes") ? true : g_on;
+    return dlc::HasArgument(L"--no-campaign-planes") ? false : dlc::HasArgument(L"--campaign-planes") ? true : g_on;
 }
 
 // tells the player and the log why the planes are left out; the game starts without them
@@ -486,10 +485,7 @@ void Prepare(const Bytes& xbe) {
     }
 }
 
-bool Wanted() {
-    const wchar_t* cmd = GetCommandLineW();
-    return std::wcsstr(cmd, L"--prepare") && std::wcsstr(cmd, L"--campaign-planes");
-}
+bool Wanted() { return dlc::HasArgument(L"--prepare") && dlc::HasArgument(L"--campaign-planes"); }
 
 int Run(const std::string& game) {
     std::freopen("NUL", "w", stderr);  // the log also writes to stderr: the output is only our own lines

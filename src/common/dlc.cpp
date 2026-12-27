@@ -597,7 +597,9 @@ bool On() {
     return on;
 }
 
-bool Wanted() { return Argument(L"--import-dlc").has_value(); }
+bool HasArgument(const wchar_t* flag) { return Argument(flag).has_value(); }
+
+bool Wanted() { return HasArgument(L"--import-dlc"); }
 
 int Run() {
     std::freopen("NUL", "w", stderr);  // the log also writes to stderr: the output is only our own lines

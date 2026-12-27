@@ -70,12 +70,12 @@ void Startup() {
         int rc = store_job::Run();
         std::exit(!rc && campaign_planes::Wanted() ? campaign_planes::Run(own) : rc);
     }
+    if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
         int rc = campaign_planes::Run(own);
         const wchar_t* cmd = GetCommandLineW();
         if (rc || !(std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))) std::exit(rc);
     }
-    if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);

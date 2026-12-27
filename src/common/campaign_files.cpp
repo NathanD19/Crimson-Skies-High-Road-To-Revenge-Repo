@@ -407,7 +407,7 @@ Picture Half(const Picture& in, int w, int h) {
     int sx = in.w / w, sy = in.h / h;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            int sum[4] = {}, alpha = 0;
+            int64_t sum[4] = {}, alpha = 0;  // a white 256 x 256 picture into one pixel is more than 32 bits hold
             for (int v = 0; v < sy; v++)
                 for (int u = 0; u < sx; u++) {
                     const uint8_t* p = in.At(x * sx + u, y * sy + v);
