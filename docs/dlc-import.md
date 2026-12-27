@@ -69,6 +69,8 @@ update's changes to it, in memory, before the recompiler reads it:
 
 - a section `.updt` with the functions the update changed or added, and `.updd` with their data;
 - in each disc function the update replaced, a jump to the new one;
+- where the port hooks code inside a replaced function, or looks at a call's return address, that piece stays at the disc's address and the
+  new function goes through it (the health cheat, the HUD markers of the wide view);
 - every address and distance in the copied blocks brought up to date.
 
 `config/title_update.txt` lists where all of that goes: addresses and sizes, no byte of either program. It was made by comparing the two

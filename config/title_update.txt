@@ -8,12 +8,13 @@
 # map: update address where a run starts, what is added to addresses from there on (modulo 2^32).
 # abs, rel: gaps between the places in copied blocks that hold an address, or a distance, to bring up to date with the map.
 # word, dist: a place, and the address it gets, as a value or as a distance.
-# jump: a function of the disc, its size, and the update's version it now jumps to.
+# jump: a function of the disc, its size, and the update's version it now jumps to; or a few instructions the port hooks at
+#   the disc's address, which the update's version goes through.
 # call: return address of a disc call that must stay where it is, the place in the new code that goes there, the callee.
 update 9da1a0e186e7122188b92802e733fefccd8fae2f
-result 65f5d29d6ea165fdee110790040a569ca2aa6a5f 9b45112c030e343cc5fe4e5113c1fb34d9180d54
-result bc4a99ad535a1346aad49de0cb67ecdc8b398ef0 0334a98c65fd2254fe9a833564bce532ef192201
-result 05f06eee9c6d494a94cf8739db9501ad1eba7e0b 3a8e70b96b907433b6cb1b0a5a87b8755ffa3d7d
+result 65f5d29d6ea165fdee110790040a569ca2aa6a5f a5b4d093d95352b70e4765dc10cde44e2604201f
+result bc4a99ad535a1346aad49de0cb67ecdc8b398ef0 debd93eb9d5889475de32345b292b610291f0ed4
+result 05f06eee9c6d494a94cf8739db9501ad1eba7e0b 3a8fe0aa1ddced3ad8d34db653c1358e6af1530e
 code 34A000 54F60
 data 39F000 87C9
 copy 2932B8:28EA78:2C 2932EC:28EAAC:3C 2934C8:28EC88:48 293608:28EDC8:48 293660:28EE20:2C 297200:292980:4
@@ -1078,5 +1079,6 @@ jump 1A5140:60:39AEC0 1A74B0:10:39B0A0 1A7490:20:39B0B0 1B1280:110:39B320 1B1390
 jump 1B4370:9F0:39C010 1B5AD0:280:39C310 1B5F30:2A0:39C590 1B61D0:220:39C830 1B6AE0:150:39CE50 1B6F10:C0:39CFA0
 jump 1B7650:60:39D4B0 1B76B0:80:39D510 1B80A0:200:39D590 1BED40:200:39DB70 1BEF40:A0:39DD70 1BF0A0:220:39DE10
 jump 1BF2C0:E0:39E030 1C0130:E0:39E220 1C0230:160:39E300 1C64A1:150:39E89E 1C65F1:4A:39E9FE 1FF490:10:39EF40
-jump 143B90:80:37F070
-call 121189:373214:2B660 121490:37338B:2B660 1215BD:3734B8:2B660 D013E:3632C9:2B660
+jump 143B90:80:37F070 35A55D:9:A5CED A5CF6:20:35A566 A5D16:5:35A586
+call 121189:373214:2B660 121490:37338B:2B660 1215BD:3734B8:2B660 D013E:3632C9:2B660 D3656:365121:2B660
+call 116BCB:3725D6:2B660 EC310:36919B:2B660
