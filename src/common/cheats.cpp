@@ -58,6 +58,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "campaign_hooks.h"
 #include "core/log.h"
 #include "cpu/x86_context.h"
 #include "head_look.h"
@@ -229,6 +230,7 @@ static bool MoneyOn(int m) { return cheats::On(m == 1 ? cheats::g_money : cheats
 
 // at "ret 0x04" (0x4388C) of getVar (0x43830): [esp] = the caller, [esp+4] = the name, eax = the value string
 void Cheats_GetVar(X86Context& ctx, uint8_t* base) {
+    if (campaign_hooks::GetVar(ctx, base)) return;  // the selected plane, when it is not there
     if (!cheats::On(cheats::g_planes) && !cheats::On(cheats::g_money) && !cheats::On(cheats::g_tokens) && !g_capped) return;
     uint32_t caller = Read32(base, ctx.esp);
     uint32_t name = Read32(base, ctx.esp + 4);
@@ -278,6 +280,7 @@ void Cheats_GetVar(X86Context& ctx, uint8_t* base) {
 // at setVar's entry (0x43890): [esp] = the caller, [esp+4] = the name, [esp+8] = the value string; true returns
 // without the write
 bool Cheats_SetVar(X86Context& ctx, uint8_t* base) {
+    campaign_hooks::SetVar(ctx, base);
     if (!cheats::On(cheats::g_money) && !cheats::On(cheats::g_tokens) && !g_capped) return false;
     uint32_t name = Read32(base, ctx.esp + 4), value = Read32(base, ctx.esp + 8);
     if (!name || !value) return false;

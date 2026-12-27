@@ -356,3 +356,104 @@ call = "Cheats_GetVar"
 at = 0x43890
 call = "Cheats_SetVar"
 on_true = "ret"
+
+# more than ten planes in the hangar (src/common/campaign_hooks.cpp). The title update has versions of its own of some
+# of these functions: a place that moved is hooked in both, and the one the program at hand has not got is skipped
+[[hook]]
+at = 0x1048B9
+call = "Planes_TurnLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36D189
+call = "Planes_TurnLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x105AC5
+call = "Planes_ScrollOn"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36D625
+call = "Planes_ScrollOn"
+after = true
+optional = true
+
+[[hook]]
+at = 0x105D04
+call = "Planes_ScrollBack"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36D864
+call = "Planes_ScrollBack"
+after = true
+optional = true
+
+[[hook]]
+at = 0x1075CB
+call = "Planes_FillLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36DE2B
+call = "Planes_FillLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x107641
+call = "Planes_ArmLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36DEA1
+call = "Planes_ArmLimit"
+after = true
+optional = true
+
+[[hook]]
+at = 0x108262
+call = "Planes_NameLetters"
+after = true
+
+[[hook]]
+at = 0x10985E
+call = "Planes_ListFull"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36E03E
+call = "Planes_ListFull"
+after = true
+optional = true
+
+[[hook]]
+at = 0x109871
+call = "Planes_ListRoom"
+after = true
+optional = true
+
+[[hook]]
+at = 0x36E051
+call = "Planes_ListRoom"
+after = true
+optional = true
+
+[[hook]]
+at = 0x109E99
+call = "Planes_ListFull"
+after = true
+
+[[hook]]
+at = 0x109EA2
+call = "Planes_ListRoom"
+after = true
