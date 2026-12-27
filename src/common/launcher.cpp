@@ -377,6 +377,17 @@ const dlc::Installed& Dlc() {
     return now;
 }
 
+// an import that is done: picking the DLC was asking for it, so it is on
+void TakeImport() {
+    dlc::Result imported;
+    if (!dlc::TakeDone(imported)) return;
+    g_dlc_message = imported.message;
+    g_dlc_checked = false;
+    if (!imported.ok) return;
+    dlc::g_on = true;
+    app::Save();
+}
+
 const char* Label(int row) {
     switch (row) {
         case kStart: return "START GAME";
@@ -1300,16 +1311,7 @@ Result Draw(int& sel, float scale) {
             if (GameReady() && g_page == kMainPage) sel = kStart;
         }
     }
-    // the DLC is in place: picking it was asking for it, so it is on
-    dlc::Result imported;
-    if (dlc::TakeDone(imported)) {
-        g_dlc_message = imported.message;
-        g_dlc_checked = false;
-        if (imported.ok) {
-            dlc::g_on = true;
-            app::Save();
-        }
-    }
+    TakeImport();
     // starting the game or leaving stops the cutscene step: the game would share the graphics card with it
     if (result != Result::Pending && ai_movies::Running()) ai_movies::Stop();
     // an update being written must finish first; once in place the launcher closes and the new version starts
@@ -1469,6 +1471,7 @@ bool Run() {
     DestroyWindow(hwnd);
     UnregisterClassW(wc.lpszClassName, inst);
     dlc::Shutdown();        // a running import finishes, it takes seconds
+    TakeImport();
     store_job::Shutdown();  // a running import stops and cleans up its staging file
     app::Save();
     if (g_restart && !updater::Relaunch())
