@@ -64,15 +64,17 @@ void Startup() {
                     campaign_planes::Wanted();
         if (rc || !more) std::exit(rc);
     }
+    const std::string own = app::Get().game_path;
+    bool named = GameArgument();
+    if (store_job::Wanted()) {  // --import-store: the Xbox Store conversion, no game; the planes after it, as they need one
+        int rc = store_job::Run();
+        std::exit(!rc && campaign_planes::Wanted() ? campaign_planes::Run(own) : rc);
+    }
     if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
-        std::string own = app::Get().game_path;
-        GameArgument();
         int rc = campaign_planes::Run(own);
         const wchar_t* cmd = GetCommandLineW();
-        if (rc || !(std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))) std::exit(rc);
+        if (rc || !(std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))) std::exit(rc);
     }
-    bool named = GameArgument();
-    if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files

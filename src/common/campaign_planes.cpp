@@ -5,6 +5,7 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -124,7 +125,17 @@ std::string Recipe(const Packs& packs) {
 }
 
 fs::path GamePath() {
-    return app::Get().game_path.empty() ? app::DefaultGamePath() : fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
+    fs::path path = app::Get().game_path.empty() ? app::DefaultGamePath() : fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
+    std::error_code ec;
+    if (!fs::is_directory(path, ec) || fs::exists(path / "default.xbe", ec)) return path;
+    // a folder with a disc image in it, as the port itself looks for the game: the first that it runs
+    std::vector<fs::path> images;
+    for (auto& e : fs::directory_iterator(path, ec))
+        if (campaign::Lower(e.path().extension().string()) == ".iso" && e.is_regular_file(ec)) images.push_back(e.path());
+    std::sort(images.begin(), images.end());
+    for (const fs::path& image : images)
+        if (app::ProbeGame(image) == app::GameProbe::Match) return image;
+    return images.empty() ? path : images.front();
 }
 
 // an extracted game may have been changed by hand since the files were made, and they would hide that. The sizes tell
