@@ -1,13 +1,23 @@
 #include "dlc.h"
 
 #include "file_tools.h"
+#ifdef _WIN32
 #include "xbe_merge.h"
+#endif
 
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+#include <chrono>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -26,10 +36,13 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "data_root.h"
 #include "kernel/crypto.h"
 #include "miniz.h"
 
+#ifdef _WIN32
 extern const char* const kTitleUpdateList[];  // config/title_update.txt in pieces, written by CMake; null ends it
+#endif
 
 namespace fs = std::filesystem;
 
@@ -95,7 +108,7 @@ std::string Lower(std::string s) {
     return s;
 }
 
-fs::path Store() { return app::ExeDir() / "dlc" / "installed"; }
+fs::path Store() { return DataRoot() / "dlc" / "installed"; }
 fs::path HardDisk() { return HddFolder() / "E" / "TDATA" / "4d530021"; }
 
 // beside its final name first, so a stopped run leaves no half file under it
@@ -107,7 +120,13 @@ bool WriteFile(const fs::path& path, const Bytes& data) {
         f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
         if (!f.flush()) return false;
     }
+#ifdef _WIN32
     return MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    std::error_code ec;
+    fs::rename(temp, path, ec);
+    return !ec;
+#endif
 }
 
 // ---- contentmeta.xbx: a signature, "XCSF", the size of the signed part at 0x18, the title at 0x24, the pack's id at 0x28,
@@ -222,7 +241,11 @@ struct Zip {
     FILE* f = nullptr;
     bool open = false;
     bool Open(const fs::path& path) {
+#ifdef _WIN32
         if (_wfopen_s(&f, path.c_str(), L"rb") || !f) return false;
+#else
+        if (!(f = std::fopen(path.c_str(), "rb"))) return false;
+#endif
         return open = mz_zip_reader_init_cfile(&z, f, 0, 0);
     }
     ~Zip() {
@@ -293,15 +316,40 @@ Found ReadDownload(const std::vector<Entry>& folder, Download& d, uint64_t& left
     return d.files.size() == d.meta.files.size() ? Found::Whole : left ? Found::Damaged : Found::TooMuch;
 }
 
+#ifdef _WIN32
 std::string UpdateList() {
     std::string s;
     for (const char* const* p = kTitleUpdateList; *p; p++) s += *p;
     return s;
 }
+#endif
 
 fs::path With(fs::path path, const char* end) { return path += end; }
 
 // One import at a time into this dlc folder, also when the game runs twice: both would write to the same names
+#ifndef _WIN32
+class Lock {
+public:
+    explicit Lock(int wait_ms) {
+        std::error_code ec;
+        fs::create_directories(DataRoot(), ec);
+        fd_ = open((DataRoot() / "dlc.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
+        while (fd_ >= 0 && !(held_ = flock(fd_, LOCK_EX | LOCK_NB) == 0) && std::chrono::steady_clock::now() < end)
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    ~Lock() {
+        if (fd_ >= 0) close(fd_);  // also lets go of the lock
+    }
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+    explicit operator bool() const { return held_; }
+
+private:
+    int fd_ = -1;
+    bool held_ = false;
+};
+#else
 class Lock {
 public:
     explicit Lock(DWORD wait_ms) {
@@ -325,6 +373,7 @@ private:
     HANDLE mutex_ = nullptr;
     bool held_ = false;
 };
+#endif
 
 // Written beside the one that is there, which is replaced only when the new one is whole
 bool SaveDownload(const fs::path& dir, Download& d) {
@@ -374,7 +423,7 @@ bool HasUpdate() {
 
 // a .zip the player put in the dlc folder, else the folder itself
 fs::path InDlcFolder() {
-    fs::path dir = app::ExeDir() / "dlc";
+    fs::path dir = DataRoot() / "dlc";
     std::error_code ec;
     for (auto& e : fs::directory_iterator(dir, ec))
         if (Lower(Utf8(e.path().extension())) == ".zip") return e.path();
@@ -404,6 +453,10 @@ fs::path DownloadsAround(const fs::path& meta) {
 
 // a whole argument, not a piece of a path; its value after '='
 std::optional<fs::path> Argument(const wchar_t* flag) {
+#ifndef _WIN32
+    (void)flag;  // elsewhere the game's own parser sets the options (runtime/linux/main_linux.cpp)
+    return std::nullopt;
+#else
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::optional<fs::path> found;
@@ -414,6 +467,7 @@ std::optional<fs::path> Argument(const wchar_t* flag) {
     }
     if (argv) LocalFree(argv);
     return found;
+#endif
 }
 
 // the files of a folder that go onto the hard disk, all there and as its contentmeta.xbx lists them. The game never reads the
@@ -589,7 +643,7 @@ std::string Count(int n, const char* one) { return std::to_string(n) + " " + one
 // as the runtime names it (sdk runtime/app/main.cpp)
 fs::path HddFolder() {
     int n = app::Instance();
-    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
+    return DataRoot() / (n > 1 ? "hdd" + std::to_string(n) : std::string("hdd"));
 }
 
 std::string Installed::Text() const {
@@ -672,7 +726,13 @@ Result Import(const fs::path& given) {
     std::string text = "Imported: " + now.Text() + ".";
     if (!damaged.empty()) text += " Damaged and left out: " + damaged + ".";
     if (!unknown.empty()) text += " Left out, not as published: " + unknown + ".";
+#ifdef _WIN32
     if (!now.update) text += " Without the USA title update only the maps can be played.";
+#else
+    // the title update is not merged into the game's program here, and there is one controller port, so no split screen
+    if (now.planes) text += " The planes fly in the story with Campaign planes on.";
+    if (now.maps || now.modes) text += " The maps and modes are for more than one player, which this version does not have yet.";
+#endif
     return {true, text};
 }
 
@@ -738,6 +798,7 @@ bool HasArgument(const wchar_t* flag) { return Argument(flag).has_value(); }
 
 bool Wanted() { return HasArgument(L"--import-dlc"); }
 
+#ifdef _WIN32
 int Run() {
     std::freopen("NUL", "w", stderr);  // the log also writes to stderr: the output is only our own lines
     std::printf("progress 0.000 Importing the DLC\n");
@@ -755,12 +816,16 @@ int Run() {
     std::printf("progress 1.000 %s%s\n", r.ok ? "" : "Failed: ", r.message.c_str());
     return r.ok ? 0 : 1;
 }
+#endif
 
 bool g_merged = false;  // the game's program has the title update in it
 
 void Program(Bytes& xbe) {
     g_merged = false;
     if (const Lock lock(10'000); lock) Recover();
+#ifndef _WIN32
+    (void)xbe;  // the game's code is translated before the game starts: nothing can be merged into it here
+#else
     if (!On() || !HasUpdate()) return;
     Meta meta;
     Bytes update, merged;
@@ -778,6 +843,7 @@ void Program(Bytes& xbe) {
     xbe = std::move(merged);
     g_merged = true;
     LOGR("dlc: the title update is merged into the game's program, sha1 %s", sha1.c_str());
+#endif
 }
 
 bool Merged() { return g_merged; }

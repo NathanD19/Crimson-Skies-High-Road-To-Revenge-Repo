@@ -13,7 +13,7 @@ wla	dxc-headers.txt	DirectXShaderCompiler 1.8.2505.1 headers	DXC download used b
 w	dear-imgui.txt	Dear ImGui 1.91.0	source used by the build
 w	stb-in-imgui.txt	stb libraries inside Dear ImGui 1.91.0	notices in Dear ImGui's sources
 w	proggyclean-font.txt	ProggyClean font inside Dear ImGui 1.91.0	notice in imgui_draw.cpp + standard MIT text
-w	miniz.txt	miniz 3.0.2	third_party/miniz/LICENSE
+wla	miniz.txt	miniz 3.0.2	third_party/miniz/LICENSE
 w	jsoncpp.txt	JsonCpp inside openxr_loader.dll	OpenXR-SDK release-1.1.65, src/external/jsoncpp/LICENSE
 w	llvm.txt	LLVM, Clang, LLD 23.1.6	LICENSE.TXT shipped with the LLVM 23.1.6 installer
 wa	llvm-bundled.txt	BLAKE3, regex, xxHash, ConvertUTF, MD5, SipHash, rpmalloc inside LLVM	llvm-project llvmorg-23.1.6 (Windows) and 22.1.8 (Zig, Android)

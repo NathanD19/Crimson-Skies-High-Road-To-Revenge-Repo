@@ -2,10 +2,14 @@
 
 #include "game_path.h"
 
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +28,7 @@
 #include "campaign_scenes.h"
 #include "campaign_paint.h"
 #include "core/log.h"
+#include "data_root.h"
 #include "dlc.h"
 #include "file_tools.h"
 #include "gpu/texturedumper.h"
@@ -61,7 +66,15 @@ constexpr MadeFile kOutputs[] = {{"PandoraBridge.bin", &campaign::Outputs::bridg
                                  {"airplanes.zip", &campaign::Outputs::airplanes},
                                  {"data.zip", &campaign::Outputs::data}};
 
-fs::path Folder() { return app::ExeDir() / "mods" / "campaign-planes"; }
+fs::path Folder() { return DataRoot() / "mods" / "campaign-planes"; }
+
+std::string ProcessId() {
+#ifdef _WIN32
+    return std::to_string(GetCurrentProcessId());
+#else
+    return std::to_string(getpid());
+#endif
+}
 bool WriteFile(const fs::path& path, const void* data, size_t size) {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     f.write(static_cast<const char*>(data), std::streamsize(size));
@@ -116,7 +129,7 @@ std::string Recipe(const Packs& packs) {
     return s + "\n";
 }
 
-bool IsXbe(const fs::path& path) { return _wcsicmp(path.extension().c_str(), L".xbe") == 0; }
+bool IsXbe(const fs::path& path) { return HasExtension(path, ".xbe"); }
 
 // An extracted game may have been changed by hand since our files were made. Comparing sizes finds most changes without
 // reading 100 MB at each start. When a size differs, Make checks the SHA-1s and says what is wrong.
@@ -129,7 +142,7 @@ bool SameGame() {
         path = path.parent_path();
     }
     for (const GameFile& f : kInputs) {
-        uintmax_t size = fs::file_size(path / f.name, ec);
+        uintmax_t size = fs::file_size(GameChild(path, f.name), ec);
         if (!ec && size != f.size) return false;
     }
     return true;
@@ -159,15 +172,15 @@ struct TempFolder {  // removed at the end of the scope
 void PutInPlace(const fs::path& folder, const std::vector<std::pair<std::string, const Bytes*>>& files, const std::string& done,
                 const std::function<void(const fs::path&)>& more = {}) {
     fs::path temp = folder;
-    temp += "-" + std::to_string(GetCurrentProcessId()) + ".tmp";
+    temp += "-" + ProcessId() + ".tmp";
     const TempFolder remove_at_end{temp};
     std::error_code ec;
     fs::remove_all(temp, ec);
     // leftovers of interrupted runs. Newer than an hour they may belong to another copy of the game that is still writing
     for (const auto& e : fs::directory_iterator(folder.parent_path(), ec)) {
-        const std::wstring name = e.path().filename().wstring(), own = folder.filename().wstring() + L"-";
+        const fs::path::string_type name = e.path().filename().native(), own = folder.filename().native() + fs::path("-").native();
         std::error_code gone;
-        if (name.starts_with(own) && name.find(L".tmp") != name.npos &&
+        if (name.starts_with(own) && name.find(fs::path(".tmp").native()) != name.npos &&
             fs::file_time_type::clock::now() - fs::last_write_time(e.path(), gone) > std::chrono::hours(1) && !gone)
             fs::remove_all(e.path(), gone);
     }
@@ -195,7 +208,7 @@ bool ReadGame(const kernel::Disc* disc, const char* name, Bytes& out) {
     fs::path path = GamePath();
     std::error_code ec;
     if (fs::is_regular_file(path, ec)) path = path.parent_path();
-    return ReadFile(path / name, out);
+    return ReadFile(GameChild(path, name), out);
 }
 
 // the disc image of the settings, null for an extracted game; why: it could not be opened
@@ -208,8 +221,10 @@ std::unique_ptr<kernel::Disc> OpenGame(std::string& why) {
     return disc;
 }
 
-// ---- finer paint: pictures for the renderer's texture list, named by the texture each stands in for
+// ---- finer paint: pictures for the renderer's texture list, named by the texture each stands in for. Windows only: the
+// other renderer backends have no texture replacement, and the planes wear the download's paint
 
+#ifdef _WIN32
 constexpr char kPaint[] = "paint";
 constexpr char kPaintRecipe[] = "paint 1, realesrgan-x4plus x4\n";
 
@@ -244,6 +259,7 @@ bool WritePaints(const campaign::Paints& paints, const fs::path& folder, const s
 }
 
 fs::path AiPaintMark() { return app::ExeDir() / "textures" / "ai" / "campaign-planes.txt"; }
+#endif
 
 // throws with the reason
 void Make(Packs& packs, const std::string& recipe, const kernel::Disc* disc, const campaign::Progress& progress) {
@@ -263,6 +279,9 @@ void Make(Packs& packs, const std::string& recipe, const kernel::Disc* disc, con
         files.emplace_back(f.name, &(made.*f.out));
         done += std::string(f.name) + " " + std::to_string((made.*f.out).size()) + "\n";
     }
+#ifndef _WIN32
+    PutInPlace(Folder(), files, done);
+#else
     PutInPlace(Folder(), files, done, [&](const fs::path& folder) {
         progress(.9, "Making finer paint");
         const campaign::Paints paints = campaign::FindPaints(in.airplanes, made.airplanes);
@@ -272,6 +291,7 @@ void Make(Packs& packs, const std::string& recipe, const kernel::Disc* disc, con
                          campaign::Enlarge(paints.cards)))
             LOGW("campaign planes: the finer paint could not be written, the planes wear the download's");
     });
+#endif
 }
 
 // ---- switching. The game keeps copies of the disc's files on its cache drive and may use them again, so the cache is cleared
@@ -316,6 +336,7 @@ bool On() {
 
 std::string Lacks() { return LacksText(ReadPacks()); }
 
+#ifdef _WIN32
 bool PaintReady() {
     if (!On()) return true;
     const Packs packs = ReadPacks();
@@ -368,6 +389,7 @@ bool MakePaint(const std::function<bool(const fs::path&, const fs::path&)>& upsc
         return false;
     }
 }
+#endif
 
 // ---- the title update. Its archive has its own list of starting values, which replaces the disc's while the DLC is on, and a
 // new game would then own none of the planes. So a changed copy of that archive is made too, and dlc::Prepare puts the copy
@@ -396,7 +418,7 @@ void PrepareUpdate(const std::string& recipe, uint32_t planes) {
     if (!dlc::ReadUpdate(zip, meta)) throw std::runtime_error("the imported title update is damaged");
     if (!ReadGame(kernel::MountedDisc(), kInputs[0].name, names) || app::Sha1(names) != kInputs[0].sha1)
         throw std::runtime_error(std::string("the game's ") + kInputs[0].name + " is not a known one");
-    const fs::path folder = app::ExeDir() / "mods" / "campaign-planes-update";
+    const fs::path folder = DataRoot() / "mods" / "campaign-planes-update";
     if (!UpdateReady(folder, recipe, meta)) {
         const Bytes imported = meta, made = campaign::BuildUpdate(names, zip, planes);
         if (!dlc::Relist(meta, zip, made)) throw std::runtime_error("the title update's list of files is not as expected");
@@ -466,7 +488,9 @@ void Start(bool update_good) {
     }
     if (g_planes) {
         for (const MadeFile& f : kOutputs) kernel::OverlayFile(f.name, (Folder() / f.name).string());
+#ifdef _WIN32
         gpu::texturedumper::AddFolder(Folder() / kPaint);
+#endif
         LOGR("campaign planes: on (%s)", Names(g_planes).c_str());
     } else if (!g_why.empty()) {
         Without(g_why);
@@ -475,6 +499,7 @@ void Start(bool update_good) {
     campaign_scenes::Set(g_scenes ? g_planes : 0);
 }
 
+#ifdef _WIN32
 bool Wanted() { return dlc::HasArgument(L"--prepare") && dlc::HasArgument(L"--campaign-planes"); }
 
 int Run(const std::string& game) {
@@ -513,5 +538,6 @@ int Run(const std::string& game) {
     std::printf("progress 1.000 Failed: %s\n", why.c_str());
     return 1;
 }
+#endif
 
 }  // namespace campaign_planes

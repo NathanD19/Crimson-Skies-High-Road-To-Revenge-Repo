@@ -120,3 +120,11 @@ instructions where it has them: the game checks the three map packs, 25 MB each,
 - Not tested: VR, the other 3D modes, the cheat for all planes, the launcher's file dialog, starting the game from RecompLauncher and installing it
   from its catalog, two PCs over a network, a game between players with and without the DLC, Xbox Live replacements, and a match with the
   untouched USA disc program (its merge is only checked by SHA-1).
+
+## Linux, macOS and Android
+
+Only the planes can be used there, through the [campaign planes mod](campaign-planes.md): the title update is not merged
+into the game's program, and there is no second controller for split screen. The planes wear the download's own paint.
+
+- Linux and macOS: put the .zip (or the pack folders) in the folder `dlc` of the port's data folder, and set
+  `campaign_planes = true` in `settings.toml` (or pass `--campaign_planes`). It is imported at the next start.

@@ -11,7 +11,7 @@
 //    when the DLC is in place (it is also switched on). Without a path: the one in
 //    --dlc-files=<path> (RecompLauncher's setup step gives the player's file there), else what is in dlc\.
 //  - --dlc / --no-dlc: on or off for this run.
-// Windows only.
+// On Linux, macOS and Android the title update is not merged (no --import-dlc there either): packs only.
 #include <cstdint>
 #include <filesystem>
 #include <string>
