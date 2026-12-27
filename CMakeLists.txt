@@ -70,6 +70,16 @@ endif()
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
 add_xbe_image(CrimsonSkies default.xbe game.toml ${GAME_PARTITIONS} game)
 
+# config/title_update.txt, the title update's merge list (src/common/xbe_merge.cpp), as strings in the executable
+set(TITLE_UPDATE_CPP ${CMAKE_CURRENT_BINARY_DIR}/title_update.cpp)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS config/title_update.txt)
+file(STRINGS config/title_update.txt TITLE_UPDATE_LINES REGEX "^[a-z]")
+list(TRANSFORM TITLE_UPDATE_LINES REPLACE "(.+)" "    \"\\1\\\\n\",\n")
+list(JOIN TITLE_UPDATE_LINES "" TITLE_UPDATE_LINES)
+file(CONFIGURE OUTPUT ${TITLE_UPDATE_CPP} @ONLY CONTENT
+    "extern const char* const kTitleUpdateList[];\nconst char* const kTitleUpdateList[] = {\n@TITLE_UPDATE_LINES@    nullptr};\n")
+target_sources(CrimsonSkies PRIVATE ${TITLE_UPDATE_CPP})
+
 # the pre-game launcher (src/common/launcher.cpp) draws with ImGui on Direct3D 11, before the game's window
 target_sources(CrimsonSkies PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
 # miniz (MIT, third_party/miniz): the updater's unzip; no tar.exe under Wine/Proton

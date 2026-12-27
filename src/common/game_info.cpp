@@ -1,6 +1,7 @@
 #include "app/app.h"
 #include "ai_movies.h"
 #include "cheats.h"
+#include "dlc.h"
 #include "feedback.h"
 #include "fps_overlay.h"
 #include "frame_rate.h"
@@ -53,11 +54,18 @@ bool GameArgument() {
 void Startup() {
     bool named = GameArgument();
     save_job::Defer();  // before the steps below, which may end the program
+    if (dlc::Wanted()) {  // --import-dlc: the DLC import, no game; first, as the setup step may have more to do
+        int rc = dlc::Run();
+        const wchar_t* cmd = GetCommandLineW();
+        bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
+        if (rc || !more) std::exit(rc);
+    }
     if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);
+    dlc::Prepare();  // the DLC onto the emulated hard disk, or off it
     frame_rate::Init();
 }
 
@@ -119,6 +127,7 @@ const app::GameInfo app::kGame = {
                 {"game_fps", nullptr, &frame_rate::g_fps},    // 30 (original) to 240
                 {"camera_sway", nullptr, &frame_rate::g_sway},  // turbulence sway of the camera, percent
                 {"launcher", &launcher::g_show, nullptr},     // the pre-game launcher
+                {"dlc", &dlc::g_on, nullptr},                 // the imported DLC: planes, maps and modes
                 {"check_updates", &updater::g_check, nullptr},  // the launcher asks GitHub for a newer release
                 {"impulse_triggers", &feedback::g_triggers, nullptr},  // trigger motors follow the game's rumble
                 {"crash_rumble", &feedback::g_crash, nullptr},         // collisions held and faded
@@ -155,4 +164,5 @@ const app::GameInfo app::kGame = {
     .releases = {{"default.xbe", "65f5d29d6ea165fdee110790040a569ca2aa6a5f"},
                  {"default.xbe", "05f06eee9c6d494a94cf8739db9501ad1eba7e0b"}},
     .version = CS_VERSION,  // the log's first line
+    .program = dlc::Program,  // the title update merged into the xbe, with the DLC on
 };
