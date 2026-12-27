@@ -25,6 +25,7 @@ First run
      Have your own copy of the planes, maps and modes once offered on Xbox Live? The launcher's "Downloadable content"
      page imports them from a .zip or folder. The maps are then in Split Screen and System Link, the planes and modes
      in System Link. Command line: CrimsonSkies.exe --import-dlc="D:\path\to\your dlc.zip"
+     "Planes in the campaign" on the same page puts the four planes in the campaign's hangar as well.
   3. Pick your settings, then START GAME.
      Bringing a save (experimental): the "Import a save" row copies a save from the Xbox Store version on this PC,
      or from a save folder you pick (xemu, or copied off an Xbox). The original is not changed. It is imported when

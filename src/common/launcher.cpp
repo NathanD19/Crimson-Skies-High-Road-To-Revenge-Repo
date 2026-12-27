@@ -45,6 +45,7 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 #include "app/app.h"
+#include "campaign_planes.h"
 #include "cheats.h"
 #include "feedback.h"
 #include "fps_overlay.h"
@@ -209,7 +210,7 @@ const Choice kAudio[] = {{0, "Automatic"}, {1, "Stereo"}, {2, "5.1 surround"}, {
 
 enum Row { kStart, kGame, kStore, kSave, kUpdate, kDisplayMode, kResolution, kAspect, kStereo, kStereoDepth, kStereoCrosshair, kLeiaLinear, kStereoReset, kVrMenu, kXrHeadLook, kXrLevel, kXrHudLock, kXrHudSize, kXrCamBack, kXrEyeHeight, kXrBoost, kRenderRes, kAntiAlias, kUpscaler, kSharpen, kFiltering, kTextures, kVideoUpscale, kAiMovies, kAiTextures, kSharpText, kVsync, kFrameRate, kFov, kDraw, kHud, kSway, kFpsCounter, kDevice, kKeyPlayer, kBindings, kMouseMode, kMouse, kMousePitch, kHotas, kHotasDead, kTriggers, kCrash,
            kCheatMenu, kCheatHealth, kCheatAmmo, kCheatBoost, kCheatPlanes, kCheatMoney, kCheatTokens, kCheatKeys, kAudioOut, kLanguage, kLauncherAtStart, kReset, kQuit, kVrBack,
-           kDlcImport, kDlcOn, kDlcMenu,
+           kDlcImport, kDlcOn, kDlcCampaign, kDlcMenu,
            kDisplayMenu, kGraphicsMenu, kPicturesMenu, kStereoMenu, kControlsMenu, kSoundMenu, kRows };
 
 // the launcher's pages: the main list and one per group of related options, opened by its row
@@ -237,7 +238,7 @@ const Page kPages[] = {
     {kSoundMenu, kMainPage, "SOUND AND LANGUAGE", {kAudioOut, kLanguage, kVrBack}},
     {kCheatMenu, kMainPage, "CHEATS",
      {kCheatHealth, kCheatAmmo, kCheatBoost, kCheatPlanes, kCheatMoney, kCheatTokens, kCheatKeys, kVrBack}},
-    {kDlcMenu, kMainPage, "DOWNLOADABLE CONTENT", {kDlcImport, kDlcOn, kVrBack}},
+    {kDlcMenu, kMainPage, "DOWNLOADABLE CONTENT", {kDlcImport, kDlcOn, kDlcCampaign, kVrBack}},
 };
 
 int g_page = kMainPage;
@@ -316,9 +317,10 @@ AiState Ai() {
 
 // the AI textures row: whether textures\ai\ is complete, looked at again after each run of a step
 AiState AiTex() {
-    static bool was_running = true, ready = false;
+    static bool was_running = true, ready = false, planes = false;  // planes: they have paint of their own to make
     bool running = ai_movies::Running();
-    if (was_running && !running) ready = ai_movies::TexturesReady();
+    if ((was_running && !running) || planes != campaign_planes::g_on) ready = ai_movies::TexturesReady();
+    planes = campaign_planes::g_on;
     was_running = running;
     return {running && ai_movies::Current() == ai_movies::Job::Textures, ready, 0, GameReady() ? 1 : 0};
 }
@@ -370,9 +372,10 @@ int ResolutionIndex(const app::Settings& s) {
 // the DLC imported so far, looked up again after an import
 bool g_dlc_checked = false;
 std::string g_dlc_message;  // how the last import went
+std::string g_planes_lack;  // the DLC planes that are not there
 const dlc::Installed& Dlc() {
     static dlc::Installed now;
-    if (!g_dlc_checked) now = dlc::Check();
+    if (!g_dlc_checked) now = dlc::Check(), g_planes_lack = now.planes ? campaign_planes::Lacks() : "";
     g_dlc_checked = true;
     return now;
 }
@@ -386,6 +389,7 @@ const char* Label(int row) {
         case kDlcMenu: return "Downloadable content";
         case kDlcImport: return "Import";
         case kDlcOn: return "Planes, maps and modes";
+        case kDlcCampaign: return "Planes in the campaign";
         case kUpdate: return "Updates";
         case kDisplayMode: return "Display mode";
         case kResolution: return "Resolution";
@@ -484,6 +488,10 @@ const char* Note(int row) {
         case kDlcOn:
             if (!Dlc().Any()) return "Import your copy of the DLC first: the row above.";
             return "Maps: Split Screen and System Link. Planes and modes: System Link. A change prepares the game's code again (about a minute).";
+        case kDlcCampaign:
+            if (!Dlc().planes) return "Import your copy of the DLC planes first: the Import row.";
+            if (!g_planes_lack.empty()) return g_planes_lack.c_str();
+            return "The DLC planes in the hangar from the start. A change starts a mission saved in the middle again. While off, the save keeps them.";
         case kUpdate: {
             static std::string note;  // the returned pointer outlives this frame's call
             switch (updater::GetState()) {
@@ -547,6 +555,7 @@ const char* Note(int row) {
             else if (st.complete) note = "The game's textures upscaled by AI (Real-ESRGAN, 2x) on your PC, with a sharper flight HUD, menu icons and button pictures; your own texture pack wins.";
             else if (AiFailed(ai_movies::Job::Textures)) note = ai_movies::Message() + "   Enter carries on.";
             else if (ai_movies::Running()) note = "Waits until the AI cutscenes are made.";
+            else if (campaign_planes::g_on) note = "Enter: sharpens textures and the campaign planes' paint with Real-ESRGAN on your graphics card (45 MB download, a few minutes).";
             else note = "Optional. Enter: downloads Real-ESRGAN (45 MB) once, then upscales the game's textures on your graphics card (a few minutes).";
             return note.c_str();
         }
@@ -601,6 +610,7 @@ std::string Value(int row) {
         case kSave: return save_job::Requested() ? "On start" : "Import...";
         case kDlcImport: return dlc::Running() ? "Importing..." : Dlc().Any() ? Dlc().Text() : "Choose...";
         case kDlcOn: return dlc::g_on && Dlc().Any() ? "On" : "Off";
+        case kDlcCampaign: return campaign_planes::g_on && Dlc().planes ? "On" : "Off";
         case kUpdate:
             switch (updater::GetState()) {
                 case updater::State::Checking: return "Checking...";
@@ -809,6 +819,10 @@ void Change(int row, int d) {
         case kDlcOn:
             if (!Dlc().Any()) return;
             dlc::g_on = !dlc::g_on;
+            break;
+        case kDlcCampaign:
+            if (!Dlc().planes) return;
+            campaign_planes::g_on = !campaign_planes::g_on;
             break;
         case kUpdate:
             updater::g_check = !updater::g_check;

@@ -1,5 +1,7 @@
 #include "app/app.h"
 #include "ai_movies.h"
+#include "campaign_hooks.h"
+#include "campaign_planes.h"
 #include "cheats.h"
 #include "dlc.h"
 #include "feedback.h"
@@ -58,8 +60,16 @@ void Startup() {
     if (dlc::Wanted()) {
         int rc = dlc::Run();
         const wchar_t* cmd = GetCommandLineW();
-        bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
+        bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
+                    campaign_planes::Wanted();
         if (rc || !more) std::exit(rc);
+    }
+    if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
+        std::string own = app::Get().game_path;
+        GameArgument();
+        int rc = campaign_planes::Run(own);
+        const wchar_t* cmd = GetCommandLineW();
+        if (rc || !(std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))) std::exit(rc);
     }
     bool named = GameArgument();
     if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
@@ -67,8 +77,22 @@ void Startup() {
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);
+    campaign_planes::PrepareUpdate();
     dlc::Prepare();  // the DLC onto the emulated hard disk, or off it
     frame_rate::Init();
+}
+
+// the image in memory, before its entry point runs: a save import, then what the campaign planes set in it
+void Loaded() {
+    save_job::Loaded();
+    campaign_hooks::Loaded();
+}
+
+// the game's program before it is translated: the title update merged in with the DLC on; then the campaign planes, whose
+// files stand in for the disc's and which check that program
+void Program(std::vector<uint8_t>& xbe) {
+    dlc::Program(xbe);
+    campaign_planes::Prepare(xbe);
 }
 
 // window messages: the quit box first, then the 3D keys (some are Ctrl with a key of the others), the FPS overlay's
@@ -130,6 +154,7 @@ const app::GameInfo app::kGame = {
                 {"camera_sway", nullptr, &frame_rate::g_sway},  // turbulence sway of the camera, percent
                 {"launcher", &launcher::g_show, nullptr},     // the pre-game launcher
                 {"dlc", &dlc::g_on, nullptr},                 // the imported DLC: planes, maps and modes
+                {"campaign_planes", &campaign_planes::g_on, nullptr},  // the DLC's planes in the campaign
                 {"check_updates", &updater::g_check, nullptr},  // the launcher asks GitHub for a newer release
                 {"impulse_triggers", &feedback::g_triggers, nullptr},  // trigger motors follow the game's rumble
                 {"crash_rumble", &feedback::g_crash, nullptr},         // collisions held and faded
@@ -152,7 +177,7 @@ const app::GameInfo app::kGame = {
     .load = LoadMore,                      // reads more from the settings file's toml::table
     .save = SaveMore,                      // writes more into it
     .init = Startup,                      // after the settings load, before the window and boot
-    .loaded = save_job::Loaded,           // image in memory, before its entry point runs: a save import
+    .loaded = Loaded,                     // image in memory, before its entry point runs
     .window = nullptr,                    // the game window is up
     .message = Message,      // window messages first; true takes one
     .ui = Ui,              // ImGui drawing each frame
@@ -166,5 +191,5 @@ const app::GameInfo app::kGame = {
     .releases = {{"default.xbe", "65f5d29d6ea165fdee110790040a569ca2aa6a5f"},
                  {"default.xbe", "05f06eee9c6d494a94cf8739db9501ad1eba7e0b"}},
     .version = CS_VERSION,  // the log's first line
-    .program = dlc::Program,  // the title update merged into the xbe, with the DLC on
+    .program = Program,
 };

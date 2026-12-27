@@ -34,6 +34,17 @@ struct Result {
     std::string message;  // for the player
 };
 Result Import(const std::filesystem::path& source);
+Result ImportGiven();  // the file on the command line, else what is in dlc\
+
+// an imported plane's archive, content_pf_<plane>.zip, checked against its pack's own list
+enum class Plane { Missing, Damaged, Whole };
+Plane ReadPlane(const char* plane, std::vector<uint8_t>& zip);
+
+// the title update's data, autoupdate.zip, and its contentmeta.xbx; false without one
+bool ReadUpdate(std::vector<uint8_t>& zip, std::vector<uint8_t>& meta);
+// contentmeta.xbx for another version of one of its files, listed and signed anew; false when it does not list the old one
+bool Relist(std::vector<uint8_t>& meta, const std::vector<uint8_t>& old_file, const std::vector<uint8_t>& new_file);
+bool On();  // for this run, with the command line's say
 
 bool Wanted();  // --import-dlc on the command line
 int Run();      // the process exit code

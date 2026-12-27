@@ -397,11 +397,6 @@ std::optional<fs::path> Argument(const wchar_t* flag) {
     return found;
 }
 
-bool On() {
-    static const bool on = Argument(L"--no-dlc") ? false : Argument(L"--dlc") ? true : g_on;
-    return on;
-}
-
 std::mutex g_mu;  // g_result
 std::optional<Result> g_result;
 std::atomic<bool> g_running{false};
@@ -486,6 +481,62 @@ Result Import(const fs::path& given) {
     return {true, text};
 }
 
+Result ImportGiven() {
+    fs::path source = Argument(L"--import-dlc").value_or(fs::path());
+    if (source.empty()) source = Argument(L"--dlc-files").value_or(fs::path());
+    if (source.empty()) source = InDlcFolder();
+    if (std::error_code ec; !fs::exists(source, ec))
+        return {false, "No downloaded content was found. Choose its .zip, or put it in the folder dlc beside the game."};
+    return Import(source);
+}
+
+Plane ReadPlane(const char* plane, Bytes& zip) {
+    for (const Pack& p : kPacks) {
+        if (p.kind != Kind::Plane || std::strcmp(p.name, plane) || !HasPack(p)) continue;
+        Meta meta;
+        fs::path dir = Store() / "c" / Hex(p.id);
+        bool whole = ReadFile(dir / kMeta, meta.b) && meta.Parse() && ReadFile(dir / ("content_pf_" + Lower(plane) + ".zip"), zip) &&
+                     meta.Lists(zip);
+        if (!whole) zip.clear();
+        return whole ? Plane::Whole : Plane::Damaged;
+    }
+    return Plane::Missing;
+}
+
+bool ReadUpdate(Bytes& zip, Bytes& meta) {
+    Meta m;
+    if (!HasUpdate() || !ReadFile(Store() / "u" / kMeta, m.b) || !m.Parse() || !ReadFile(Store() / "u" / kUpdateData, zip) || !m.Lists(zip))
+        return false;
+    meta = m.b;
+    return true;
+}
+
+bool Relist(Bytes& meta, const Bytes& old_file, const Bytes& new_file) {
+    Meta m;
+    m.b = meta;
+    if (!m.Parse()) return false;
+    uint8_t was[20], now[20];
+    Meta::Digest(old_file.data(), old_file.size(), was);
+    Meta::Digest(new_file.data(), new_file.size(), now);
+    uint32_t at = U32(m.b, kFileList), size = U32(m.b, kFileList + 4);
+    auto from = m.b.begin() + at, to = from + size;
+    auto digest = std::search(from, to, std::begin(was), std::end(was));
+    if (digest == to) return false;
+    std::copy(std::begin(now), std::end(now), digest);
+    const uint32_t was_size = uint32_t(old_file.size()), now_size = uint32_t(new_file.size());
+    for (uint32_t i = at; i + 4 <= at + size; i++)  // the size, listed twice
+        if (U32(m.b, i) == was_size) std::memcpy(&m.b[i], &now_size, 4), i += 3;
+    Meta::Digest(m.b.data() + at, size, &m.b[kFileList + 8]);
+    m.Sign();
+    meta = m.b;
+    return true;
+}
+
+bool On() {
+    static const bool on = Argument(L"--no-dlc") ? false : Argument(L"--dlc") ? true : g_on;
+    return on;
+}
+
 bool Wanted() { return Argument(L"--import-dlc").has_value(); }
 
 int Run() {
@@ -494,10 +545,7 @@ int Run() {
     std::fflush(stdout);
     Result r;
     try {
-        fs::path source = Argument(L"--import-dlc").value_or(fs::path());
-        if (source.empty()) source = Argument(L"--dlc-files").value_or(fs::path());
-        if (source.empty()) source = InDlcFolder();
-        r = Import(source);
+        r = ImportGiven();
     } catch (const std::exception& e) {
         r.message = std::string("The import stopped unexpectedly: ") + e.what();
     }
