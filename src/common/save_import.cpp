@@ -171,6 +171,8 @@ struct Search {
         size_t at = low.find(title + "/");
         size_t start = at != std::string::npos ? at + title.size() + 1 : low.rfind('/') + 1;
         std::string id = name.substr(start, low.find('/', start) - start);  // the whole part, not its start
+        // the Store wrapper writes a literal "00" after its names (issue #18)
+        if (id.size() == 14 && id.compare(12, 2, "00") == 0) id.resize(12);
         return IsSaveId(id) ? id : std::string();
     }
 

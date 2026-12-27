@@ -248,6 +248,12 @@ int main() {
     Wgs(bad, "4d530021/0123456789AB", source);
     fs::remove(bad / GuidName(0x10) / GuidName(0x80));
     CHECK(nothing(bad).failed == 1);
+    // names as the Store writes them: a literal "00" after each
+    fs::path suffixed = root / "suffixed";
+    Wgs(suffixed, "4d530021/0123456789AB00", source);
+    r = save_import::Import(suffixed, root / "hdd-suffixed", kTitle, kKey);
+    CHECK(r.imported == 1 && r.failed == 0);
+    CHECK(fs::exists(root / "hdd-suffixed" / "E" / "UDATA" / "4d530021" / "0123456789AB" / "CrimsonData.txt"));
     CHECK(save_import::HasSaves(src, kTitle) && !save_import::HasSaves(root / "bad7", kTitle));
 
     fs::remove_all(root);
