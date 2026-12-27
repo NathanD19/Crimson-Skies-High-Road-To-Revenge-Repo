@@ -63,6 +63,7 @@ The save holds, for each of the four, whether it is locked, owned or upgraded, t
 | Upgrades a plane | Money, tokens and the save agree | run, with a copy of a save |
 | Changes the option in the middle of a mission | The state of that mission (`checkpoint.dat`, no save) is deleted, and the mission starts again | **not tested**, from the code |
 | Turns it off after an added plane was used in Gauntlet or the sea cave | The missions see the Devastator | **not tested**, from the code |
+| Imports a save that has the planes (**Import a save**) | The copy is the same text, the planes and the selected one included, signed for this game. The import does not look at the option; with it off, the rows above hold | the copy: checked on files. **Not tested** in the game |
 | Opens the save in a version without this mod | The game reads the values it does not know and writes them back. With the Firebrand, the Hellhound, the Vampire or an upgraded one of them selected, a Devastator is flown, but Gauntlet asks for the plane by its name and would not go on; with the Fury, the enemy's Fury is flown. Picking a plane in the hangar puts that right | **not tested** with a save; two of these tried by setting the selected plane in version 1.27.0, the rest from the code |
 | Goes back to a version without this mod while the option is on | The game may use the mod's files again from its cache in `hdd\Z`, and the hangar would have more planes than the program expects | **not tested**, from the code. Turn the option off and start the game once first, or empty `hdd\Z` |
 
@@ -112,7 +113,7 @@ What is still different from a version without the mod:
   ended halfway, one of the made files deleted or cut short. The game starts each time, with the planes that are whole or without any.
 - The values of the base planes and of the upgrades above: read from the made files and compared with the three tables in each download.
 - With the option off, the translated game differs from one without the mod only by the hooks, which return at once ([With the option off](#with-the-option-off)).
-- In the game, on Windows 11 with a GeForce RTX 5090, seen in screenshots of unattended runs with scripted button presses:
+- In the game, with the port's version 1.27.1, on Windows 11 with a GeForce RTX 5090, seen in screenshots of unattended runs with scripted button presses:
   - the hangar of a new campaign, all four planes at the front: USA disc's files, with and without the title update, and the Store version;
   - a mission in each of the four, guns and special weapon fired; the Fury flown into the ground until "Mission failed";
   - the four upgrades bought in one visit; the money, the tokens and the save agree;
