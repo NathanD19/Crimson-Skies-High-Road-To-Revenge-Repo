@@ -1,5 +1,7 @@
 #include "campaign_planes.h"
 
+#include "game_path.h"
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -112,24 +114,6 @@ std::string Recipe(const Packs& packs) {
     for (int i = 0; i < campaign::kPlanes; i++)
         if (packs.have >> i & 1) s += "\n" + std::string(campaign::kPlaneNames[i]) + " " + app::Sha1(packs.zip[i]);
     return s + "\n";
-}
-
-fs::path GamePath() {
-    // the same order as GameSources and FindGame in the SDK's game_files.cpp: the settings' path, or the assets folder when
-    // that is gone. In a folder: the extracted game, then the first disc image that the port can run
-    fs::path path = fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
-    std::error_code ec;
-    if (path.empty() || !fs::exists(path, ec)) path = app::DefaultGamePath();
-    if (!fs::is_directory(path, ec) || app::ProbeGame(path / "default.xbe") == app::GameProbe::Match) return path;
-    std::vector<fs::path> images;
-    for (auto& e : fs::directory_iterator(path, ec)) {
-        // wide: a name outside the system's code page would throw as a narrow one
-        if (_wcsicmp(e.path().extension().c_str(), L".iso") == 0 && e.is_regular_file(ec)) images.push_back(e.path());
-    }
-    std::sort(images.begin(), images.end());
-    for (const fs::path& image : images)
-        if (app::ProbeGame(image) == app::GameProbe::Match) return image;
-    return images.empty() || fs::exists(path / "default.xbe", ec) ? path : images.front();
 }
 
 // An extracted game may have been changed by hand since our files were made. Comparing sizes finds most changes without

@@ -25,6 +25,7 @@
 
 #include "app/app.h"
 #include "campaign_planes.h"
+#include "game_path.h"
 #include "core/log.h"
 #include "gpu/texture.h"
 #include "gpu/texturedumper.h"
@@ -142,11 +143,9 @@ void ReadHeader(const uint8_t* h, Movie& m) {
     if (u32(0x1C) && u32(0x20)) m.fps_num = u32(0x1C), m.fps_den = u32(0x20);
 }
 
-// the game as chosen: a disc image, or the folder of the extracted game (picked as the folder or its default.xbe)
+// the game as the port would run it (game_path.h); a chosen default.xbe means its folder
 fs::path GamePath() {
-    fs::path path = app::Get().game_path.empty()
-                        ? app::DefaultGamePath()
-                        : fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
+    fs::path path = ::GamePath();
     if (Lower(path.extension().string()) == ".xbe") path = path.parent_path();
     return path;
 }
