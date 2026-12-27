@@ -51,9 +51,11 @@ Bandito's without the landing and two short films that show that plane. The sea 
 
 **The enemy's Fury.** The Fury uses the entries `AI_Fury_Cajun` and `AI_Fury_Navajo`, an enemy's, which no mission names.
 
-**Landing and taking off.** The downloads have no scenes for this, as nobody lands in multiplayer. At the Pandora's dock and at its guns an added plane
-plays those of the game's own plane nearest in size: the Fury the Gangster's, the Firebrand the Piranha's, the Hellhound the CopPlane's, the
-Vampire the Desert Fox's. They move the plane as a whole, the camera and the airship. Elsewhere, landing and taking off happen without a scene.
+**Landing and taking off.** The downloads have no scenes for this, as nobody lands in multiplayer. At the Pandora's dock and guns, at service stations and on
+landing strips an added plane plays those of the game's own plane nearest in size: the Fury the Gangster's, the Firebrand the Piranha's, the Hellhound the CopPlane's, the
+Vampire the Desert Fox's. They move the plane as a whole and the camera, not its flaps, rudders and propeller. On a strip the Hellhound plays the Piranha's, as the camera of the CopPlane's ends
+under its belly. **The added planes have no wheels**, so on a strip they stop a little above the ground. Their pilot is a part of the hull and stays in his seat: Nathan, who climbs out of
+the lending plane or into it, is left out of the scene. The scenes for landing on the cargo ship, which only three of the game's planes have, are not lent.
 
 ## Saves
 The save holds, for each of the four, whether it is locked, owned or upgraded, the money and tokens, and the name of the selected plane.
@@ -74,7 +76,7 @@ The save holds, for each of the four, whether it is locked, owned or upgraded, t
 ## With the option off
 What is still different from a version without the mod:
 
-- **The game's code** has 14 more calls (17 with the title update merged in, which has some of the functions twice), at the places that hold the number
+- **The game's code** has 18 more calls (21 with the title update merged in, which has some of the functions twice), at the places that hold the number
   of stands and where the scenes of landing and taking off start. Each returns at once. As the list of these places is an input of the translation, the game's code is prepared once more after
   the update to this version, and not again when the option is switched.
 - **Two hooks of the cheats**, which every read and write of a game variable passes, look at the name of the selected plane first. Only one of the four
@@ -100,7 +102,8 @@ What is still different from a version without the mod:
    when it is damaged or the update or the packs are others (SHA-1s, checked at each start); `mods\campaign-planes\update.txt` has them.
 5. A scene is asked for by a name made of the plane's model and the place. `campaign_scenes.cpp` puts the lending plane's name in there; no
    scene is copied or changed. The game passes over one that a level does not have, as it does without the mod. A scene is over when its
-   camera has come to its end; should that not happen, it is ended two seconds after its length, so that a mission cannot wait for it.
+   camera has come to its end. At service stations and strips the scenes also move the lending plane's own parts, to where that plane has them:
+   those tracks are left out for an added plane, and on a strip Nathan's too. Should a camera not come to its end, the scene is ended two seconds after its length, so that a mission cannot wait for it.
 6. Finer paint: the downloads' skins are 256 x 256, the game's own campaign planes have 512 x 512. `campaign_paint.cpp` makes them 1024 x 1024
    and draws the small hand of cards anew from the Devastator's. They are drawn as a texture pack is, below the player's own pack
    (`textures\replacement`) and the AI one. **AI textures** makes better ones with Real-ESRGAN, in `textures\ai\`.
@@ -134,11 +137,13 @@ What is still different from a version without the mod:
   - both options off: the Devastator is flown and no files are made;
   - a copy of a real save opened with the option on, then off: planes, upgrades, money and tokens stayed;
   - landing and taking off at the Pandora's dock: all four, the Fury and the Firebrand with the title update off, the Hellhound and the Vampire with it on;
-    at one of its guns: the Vampire, title update on. The scenes play and the game goes on by itself.
+    at one of its guns: the Vampire, title update on. The scenes play and the game goes on by itself;
+  - the same on a landing strip: all four, title update off, and the Hellhound with it on; at a service station: the Hellhound, title update on, and the
+    Vampire, title update off, 200 dollars paid and the ammunition filled up.
 - The scenes of landing and taking off, without the game: all that are borrowed are in each of the 20 levels of both editions, with a camera that
   ends with the scene; the translated code has the calls at the right instructions, for the USA disc, the Store version and with the title update;
   the calls themselves, with made-up memory.
 - With the earlier mod, whose tables these are, a player flew all four planes, bought the upgrades, fired and crashed.
 - Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the scenes of landing and taking off with the
-  Store version, VR with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
+  Store version, or with the Fury and the Firebrand at a service station, VR with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
   build (the hooks are meant to compile there and do nothing).

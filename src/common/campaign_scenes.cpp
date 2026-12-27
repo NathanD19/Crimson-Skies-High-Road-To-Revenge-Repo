@@ -6,7 +6,11 @@
 // in size: the name is changed where the game puts it together. No scene is copied or changed, and one that a level does
 // not have is passed over by the game as before.
 //
-// At the Pandora these scenes move the plane as a whole, the camera and the airship, nothing of the plane that lent them.
+// At the Pandora these scenes move the plane as a whole, the camera and the airship. At a service station and a landing strip
+// they also move its flaps, rudders, propeller and wheels, each to where the lender has it. Those are left out: an added
+// plane keeps its own parts where they are. It has no wheels, and its pilot is a part of the hull. For the same reason Nathan,
+// who climbs out of the lender or into it at a landing strip, is left out: he would sit in the air beside the hull, and the
+// plane has its pilot already.
 //
 // The game goes on when the scene's camera has come to its end. Should that not happen, the scene is ended here.
 #include "campaign_scenes.h"
@@ -23,16 +27,19 @@ namespace {
 // in the order of the bits; the model's name as the game writes it into a scene's name
 struct Loan {
     const char *model, *lender;
+    const char* strip;  // the lender at a landing strip, where the camera goes close: the CopPlane's ends under the belly
 };
-constexpr Loan kLoans[] = {{"airplanepf_fury", "airplanepf_gangster"},
-                           {"airplanepf_firebrand", "airplanepf_piranha"},
-                           {"airplanepf_hellhound", "airplanepf_copplane"},
-                           {"airplanepf_vampire", "airplanepf_desertfox"}};
-constexpr const char* kPlaces[] = {"PandoraDock", "PandoraGun"};
+constexpr Loan kLoans[] = {{"airplanepf_fury", "airplanepf_gangster", "airplanepf_gangster"},
+                           {"airplanepf_firebrand", "airplanepf_piranha", "airplanepf_piranha"},
+                           {"airplanepf_hellhound", "airplanepf_copplane", "airplanepf_piranha"},
+                           {"airplanepf_vampire", "airplanepf_desertfox", "airplanepf_desertfox"}};
+constexpr const char* kPlaces[] = {"PandoraDock", "PandoraGun", "CH_serviceStation", "LandingStrip"};
 
 constexpr uint32_t kClock = 0x3219C0;     // float, seconds of the level
 constexpr uint32_t kSceneEnd = 0x12C;     // in the scene player: float, when the scene is over by its length
 constexpr float kGrace = 2.0f;            // seconds a scene may run beyond that
+constexpr const char* kNathan = "Char_Nathan";
+constexpr uint32_t kNoText = 0x28E8CB;    // the 0 at the end of the program's own "Char_Nathan"
 
 uint32_t g_planes = 0;
 bool g_lent = false;     // the scene name made last is a lender's
@@ -43,6 +50,10 @@ const campaign_hooks::Place kCode[] = {
     {0x33C44, 0x33C44, {0x85, 0xC0, 0x74, 0x51}},                          // the same for a take-off
     {0x1B040, 0x34AC40, {0x8B, 0x44, 0x24, 0x08, 0x81, 0xEC, 0xC8, 2}},    // a scene starts
     {0x1AAE6, 0x34A9E6, {0x84, 0xC0, 0x75, 0x24, 0x8B, 0xCE}},             // does its camera still move: test al, al
+    {0x114E56, 0x3721D6, {0x85, 0xC0, 0x74, 0x53}},                        // the plane's name after changing planes: test eax, eax
+    {0x11D95, 0x11D95, {0x8B, 0xF8, 0x85, 0xFF}},                          // the part that a scene's track moves: mov edi, eax
+    {0x1B5AA, 0x34B1AA, {0x8B, 0xF8, 0x85, 0xFF, 0x75, 0x1B}},              // the figure that a track moves: mov edi, eax
+    {0x13391, 0x13391, {0x8B, 0x0D, 0xC8, 0x19, 0x32, 0x00, 0xE8}},         // a scene's command goes out: mov ecx, [3219C8h]
 };
 
 template <class T>
@@ -70,11 +81,15 @@ const uint8_t* FileOf(const uint8_t* base, uint32_t file) {
 }
 
 // name: the model's, in a buffer of 64 bytes
-void Lend(uint8_t* base, uint32_t name) {
+void Lend(uint8_t* base, uint32_t name, uint32_t place) {
     g_lent = false;
-    for (size_t i = 0; name && i < std::size(kLoans); i++) {
+    const uint32_t file = place ? Get<uint32_t>(base, place + 0x118) : 0;
+    bool known = false;
+    for (const char* p : kPlaces) known |= file && IsFile(FileOf(base, file), p);
+    for (size_t i = 0; known && name && i < std::size(kLoans); i++) {
         if (!(g_planes >> i & 1) || !Is(base + name, kLoans[i].model)) continue;
-        std::memcpy(base + name, kLoans[i].lender, std::strlen(kLoans[i].lender) + 1);
+        const char* lender = IsFile(FileOf(base, file), "LandingStrip") ? kLoans[i].strip : kLoans[i].lender;
+        std::memcpy(base + name, lender, std::strlen(lender) + 1);
         g_lent = true;
         return;
     }
@@ -102,12 +117,11 @@ void Set(uint32_t planes) { g_planes = planes; }
 
 // the plane's name for a scene of landing at a place or leaving it: eax points at it, the place is the third argument
 void Planes_SceneName(X86Context& ctx, uint8_t* base) {
-    if (!g_planes) return;
-    g_lent = false;
-    const uint32_t place = Get<uint32_t>(base, ctx.esp + 0x58), file = place ? Get<uint32_t>(base, place + 0x118) : 0;
-    if (!file) return;
-    for (const char* known : kPlaces)
-        if (IsFile(FileOf(base, file), known)) return Lend(base, ctx.eax);
+    if (g_planes) Lend(base, ctx.eax, Get<uint32_t>(base, ctx.esp + 0x58));
+}
+// the same for the take-off after the player took another plane, whose place is in a local variable
+void Planes_SceneNameChanged(X86Context& ctx, uint8_t* base) {
+    if (g_planes) Lend(base, ctx.eax, Get<uint32_t>(base, ctx.esp + 0x10));
 }
 // a scene starts: ecx is the scene player, its name the third argument
 void Planes_SceneStart(X86Context& ctx, uint8_t* base) {
@@ -127,4 +141,28 @@ void Planes_SceneRuns(X86Context& ctx, uint8_t* base) {
         ctx.eax &= ~0xFFu;
     }
     g_scene = 0;
+}
+// a scene's track looks for the parts it moves: eax is the part it found, esi its number in the track, ebx the track's own
+// player with the plane's model. A part that is not there is passed over by the game. The first is the plane as a whole
+void Planes_ScenePart(X86Context& ctx, uint8_t* base) {
+    if (!g_scene || !ctx.eax || !ctx.esi) return;
+    const uint32_t model = Get<uint32_t>(base, ctx.ebx + 0x10);
+    if (!model) return;
+    for (size_t i = 0; i < std::size(kLoans); i++)
+        if (g_planes >> i & 1 && Starts(FileOf(base, model), kLoans[i].model)) ctx.eax = 0;
+}
+// a scene's track looks for the figure it moves: eax is the figure, its name is in a local variable. A track without one is
+// passed over by the game
+void Planes_SceneFigure(X86Context& ctx, uint8_t* base) {
+    if (!g_scene || !ctx.eax) return;
+    const uint32_t name = Get<uint32_t>(base, ctx.esp + 0x18);
+    if (name && Is(base + name, kNathan)) ctx.eax = 0;
+}
+// a scene gives the game a command, the text is the first argument: "Char_Nathan.show" would show him where he was left
+void Planes_SceneCommand(X86Context& ctx, uint8_t* base) {
+    if (!g_scene) return;
+    const uint32_t text = Get<uint32_t>(base, ctx.esp);
+    if (!text || !Starts(base + text, kNathan) || base[text + std::strlen(kNathan)] != '.') return;
+    const uint32_t none = kNoText;
+    std::memcpy(base + ctx.esp, &none, sizeof none);
 }

@@ -485,3 +485,31 @@ optional = true
 at = 0x34A9E6
 call = "Planes_SceneRuns"
 optional = true
+
+[[hook]]
+at = 0x114E56
+call = "Planes_SceneNameChanged"
+optional = true
+
+[[hook]]
+at = 0x3721D6
+call = "Planes_SceneNameChanged"
+optional = true
+
+[[hook]]
+at = 0x11D95
+call = "Planes_ScenePart"
+
+[[hook]]
+at = 0x1B5AA
+call = "Planes_SceneFigure"
+optional = true
+
+[[hook]]
+at = 0x34B1AA
+call = "Planes_SceneFigure"
+optional = true
+
+[[hook]]
+at = 0x13391
+call = "Planes_SceneCommand"
