@@ -301,6 +301,31 @@ std::string UpdateList() {
 
 fs::path With(fs::path path, const char* end) { return path += end; }
 
+// One import at a time into this dlc folder, also when the game runs twice: both would write to the same names
+class Lock {
+public:
+    explicit Lock(DWORD wait_ms) {
+        std::wstring folder = Store().wstring();
+        CharLowerBuffW(folder.data(), DWORD(folder.size()));
+        const auto* bytes = reinterpret_cast<const uint8_t*>(folder.data());
+        const std::string name = "Local\\CrimsonSkiesDlc-" + app::Sha1(Bytes(bytes, bytes + folder.size() * sizeof(wchar_t)));
+        mutex_ = CreateMutexA(nullptr, FALSE, name.c_str());
+        const DWORD got = mutex_ ? WaitForSingleObject(mutex_, wait_ms) : WAIT_FAILED;
+        held_ = got == WAIT_OBJECT_0 || got == WAIT_ABANDONED;  // abandoned: the other one was stopped, Recover puts it right
+    }
+    ~Lock() {
+        if (held_) ReleaseMutex(mutex_);
+        if (mutex_) CloseHandle(mutex_);
+    }
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+    explicit operator bool() const { return held_; }
+
+private:
+    HANDLE mutex_ = nullptr;
+    bool held_ = false;
+};
+
 // Written beside the one that is there, which is replaced only when the new one is whole
 bool SaveDownload(const fs::path& dir, Download& d) {
     const fs::path fresh = With(dir, ".new"), old = With(dir, ".old");
@@ -413,10 +438,11 @@ bool Place(const fs::path& from, const fs::path& to, const std::string& list) {
     static const bool again = Argument(L"--relaunched").has_value();
     Meta there, meta;
     Bytes stored;
-    if (ReadFile(from / kMeta, stored) && Whole(to, there, again) && there.b == stored && there.list == list) return true;
+    const bool good = Signed(from / kMeta);  // else the game would not take it
+    if (good && ReadFile(from / kMeta, stored) && Whole(to, there, again) && there.b == stored && there.list == list) return true;
     std::error_code ec;
     fs::remove(to / kMeta, ec);
-    if (!Whole(from, meta) || meta.list != list) {
+    if (!good || !Whole(from, meta) || meta.list != list) {
         LOGE("dlc: %s is damaged: import the DLC again", Utf8(from).c_str());
         return false;
     }
@@ -572,6 +598,7 @@ std::string Installed::Text() const {
     if (planes) add(Count(planes, "plane"));
     if (maps) add(Count(maps, "map"));
     if (modes) add("2 modes");
+    if (s.empty() && update) add("the title update");
     if (!update && s.size()) add("no title update");
     return s;
 }
@@ -589,12 +616,17 @@ Installed Check() {
 }
 
 Result Import(const fs::path& given) {
+    const Lock lock(60'000);
+    if (!lock) return {false, "Another import into this folder is still running. Try again when it is done."};
     Recover();
     std::error_code ec;
     fs::path source = given;
     if (fs::is_regular_file(source, ec) && Lower(Utf8(source.filename())) == kMeta) source = DownloadsAround(source);
     Folders folders;
     Zip zip;
+    // a zip's own list is read whole when it is opened, so the limit comes first
+    if (fs::is_regular_file(source, ec) && fs::file_size(source, ec) > kMaxTotal)
+        return {false, "That file is far larger than the DLC. Choose the DLC's own folder or .zip."};
     bool listed = fs::is_directory(source, ec) ? ListFolder(source, folders) : zip.Open(source) && ListZip(zip, folders);
     if (!listed) return {false, "That is not a folder or .zip this can read (or it holds too many files)."};
 
@@ -728,7 +760,7 @@ bool g_merged = false;  // the game's program has the title update in it
 
 void Program(Bytes& xbe) {
     g_merged = false;
-    Recover();
+    if (const Lock lock(10'000); lock) Recover();
     if (!On() || !HasUpdate()) return;
     Meta meta;
     Bytes update, merged;

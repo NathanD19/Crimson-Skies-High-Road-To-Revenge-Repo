@@ -25,6 +25,7 @@
 
 #include "app/app.h"
 #include "campaign_planes.h"
+#include "dlc.h"
 #include "game_path.h"
 #include "core/log.h"
 #include "gpu/texture.h"
@@ -375,8 +376,7 @@ bool MakeMovie(const Game& g, const Movie& m, const fs::path& ffmpeg, const fs::
 }  // namespace
 
 bool Wanted() {
-    const wchar_t* cmd = GetCommandLineW();
-    return std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") || std::wcsstr(cmd, L"--prepare");
+    return dlc::HasArgument(L"--ai-movies") || dlc::HasArgument(L"--ai-textures") || dlc::HasArgument(L"--prepare");
 }
 
 Status Check() {
@@ -799,8 +799,7 @@ int MakeMovies() {
 int Run() {
     // the log also writes to stderr: the step's output is only its own lines (the log file keeps them all)
     std::freopen("NUL", "w", stderr);
-    const wchar_t* cmd = GetCommandLineW();
-    bool movies = std::wcsstr(cmd, L"--ai-movies"), textures = std::wcsstr(cmd, L"--ai-textures");
+    bool movies = dlc::HasArgument(L"--ai-movies"), textures = dlc::HasArgument(L"--ai-textures");
     // RecompLauncher's setup step without a tick: the game builds its code at its first start
     if (!movies && !textures) {
         SayProgress(1, "Nothing to prepare");
@@ -868,7 +867,7 @@ void Start(Job job) {
     wchar_t self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     std::wstring cmd = L"\"" + std::wstring(self) + (job == Job::Textures ? L"\" --ai-textures" : L"\" --ai-movies") +
-                       L" --no-launcher";
+                       L" --no-launcher" + (campaign_planes::On() ? L" --campaign-planes" : L" --no-campaign-planes");
     if (!app::Get().game_path.empty()) cmd += L" \"--game=" + Wide(app::Get().game_path) + L"\"";
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE read = nullptr, write = nullptr;

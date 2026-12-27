@@ -18,7 +18,11 @@ static Bytes Load(const std::filesystem::path& path) {
 }
 
 static void Save(const std::filesystem::path& path, const Bytes& data) {
-    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+    std::ofstream f;
+    f.exceptions(std::ios::failbit | std::ios::badbit);
+    f.open(path, std::ios::binary);
+    f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+    f.flush();
 }
 
 int main(int argc, char** argv) {

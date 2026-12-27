@@ -116,6 +116,8 @@ std::string Recipe(const Packs& packs) {
     return s + "\n";
 }
 
+bool IsXbe(const fs::path& path) { return _wcsicmp(path.extension().c_str(), L".xbe") == 0; }
+
 // An extracted game may have been changed by hand since our files were made. Comparing sizes finds most changes without
 // reading 100 MB at each start. When a size differs, Make checks the SHA-1s and says what is wrong.
 bool SameGame() {
@@ -123,7 +125,7 @@ bool SameGame() {
     fs::path path = GamePath();
     std::error_code ec;
     if (fs::is_regular_file(path, ec)) {
-        if (path.extension() != L".xbe") return true;  // a disc image
+        if (!IsXbe(path)) return true;  // a disc image
         path = path.parent_path();
     }
     for (const GameFile& f : kInputs) {
@@ -200,7 +202,7 @@ bool ReadGame(const kernel::Disc* disc, const char* name, Bytes& out) {
 std::unique_ptr<kernel::Disc> OpenGame(std::string& why) {
     fs::path path = GamePath();
     std::error_code ec;
-    if (!fs::is_regular_file(path, ec) || path.extension() == L".xbe") return nullptr;
+    if (!fs::is_regular_file(path, ec) || IsXbe(path)) return nullptr;
     auto disc = std::make_unique<kernel::Disc>();
     if (!disc->Open(path, why)) disc.reset();
     return disc;
@@ -300,10 +302,6 @@ bool Switch(const std::string& now) {
     return true;
 }
 
-bool On() {
-    return dlc::HasArgument(L"--no-campaign-planes") ? false : dlc::HasArgument(L"--campaign-planes") ? true : g_on;
-}
-
 // tells the player and the log why the planes are left out; the game starts without them
 void Without(const std::string& why) {
     LOGE("campaign planes: off, %s", why.c_str());
@@ -311,6 +309,10 @@ void Without(const std::string& why) {
 }
 
 }  // namespace
+
+bool On() {
+    return dlc::HasArgument(L"--no-campaign-planes") ? false : dlc::HasArgument(L"--campaign-planes") ? true : g_on;
+}
 
 std::string Lacks() { return LacksText(ReadPacks()); }
 
