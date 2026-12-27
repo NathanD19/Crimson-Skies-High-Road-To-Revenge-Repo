@@ -52,14 +52,16 @@ bool GameArgument() {
 
 // the launcher first, which may change any setting; then what depends on the settings
 void Startup() {
-    bool named = GameArgument();
     save_job::Defer();  // before the steps below, which may end the program
-    if (dlc::Wanted()) {  // --import-dlc: the DLC import, no game; first, as the setup step may have more to do
+    // --import-dlc: the DLC import, no game; first, as the setup step may have more to do, and as it saves the settings,
+    // where the game of --game does not belong
+    if (dlc::Wanted()) {
         int rc = dlc::Run();
         const wchar_t* cmd = GetCommandLineW();
         bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
         if (rc || !more) std::exit(rc);
     }
+    bool named = GameArgument();
     if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
