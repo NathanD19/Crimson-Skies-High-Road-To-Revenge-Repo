@@ -24,6 +24,10 @@ static void Save(const std::filesystem::path& path, const Bytes& data) {
 int main(int argc, char** argv) {
     if (argc != 4) return std::printf("usage: test_campaign_planes <game folder> <packs folder> <output folder>\n"), 2;
     std::filesystem::path game = argv[1], packs = argv[2], out = argv[3];
+    std::error_code ec;
+    for (const char* name : {"PandoraBridge.bin", "airplanes.zip", "data.zip"})
+        if (std::filesystem::equivalent(game / name, out / name, ec) || std::filesystem::equivalent(game, out, ec))
+            return std::printf("the output folder has the game's own files: choose another\n"), 2;
     campaign::Inputs in{Load(game / "ConfigNames.bin"), Load(game / "PandoraBridge.bin"), Load(game / "airplanes.zip"), Load(game / "data.zip"), {}};
     for (int i = 0; i < campaign::kPlanes; i++) in.packs[i] = Load(packs / ("content_pf_" + campaign::Lower(campaign::kPlaneNames[i]) + ".zip"));
     try {

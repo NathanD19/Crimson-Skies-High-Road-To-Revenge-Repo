@@ -114,12 +114,7 @@ std::string Recipe(const Packs& packs) {
     return s + "\n";
 }
 
-// Finding the game means reading and hashing its program, so the result is kept: the settings' path and what was found
-// there. It is not kept when no game was found, because the player may still be asked for one.
-std::optional<std::pair<std::string, fs::path>> g_game;
-
 fs::path GamePath() {
-    if (g_game && g_game->first == app::Get().game_path) return g_game->second;
     // the same order as GameSources and FindGame in the SDK's game_files.cpp: the settings' path, or the assets folder when
     // that is gone. In a folder: the extracted game, then the first disc image that the port can run
     fs::path path = fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
@@ -140,6 +135,7 @@ fs::path GamePath() {
 // An extracted game may have been changed by hand since our files were made. Comparing sizes finds most changes without
 // reading 100 MB at each start. When a size differs, Make checks the SHA-1s and says what is wrong.
 bool SameGame() {
+    if (kernel::MountedDisc()) return true;
     fs::path path = GamePath();
     std::error_code ec;
     if (fs::is_regular_file(path, ec)) {
@@ -198,8 +194,12 @@ void PutInPlace(const fs::path& folder, const std::vector<std::pair<std::string,
     fs::path old = temp;
     old += ".old";
     if (fs::exists(folder, ec)) fs::rename(folder, old, ec);
-    if (!ec) fs::rename(temp, folder, ec);
-    if (ec) throw std::runtime_error("the files could not be put in place: is another copy of the game running?");
+    if (!ec) {
+        fs::rename(temp, folder, ec);
+        std::error_code back;
+        if (ec && fs::exists(old, back)) fs::rename(old, folder, back);
+    }
+    if (ec) throw std::runtime_error("the files could not be put in place, as another copy of the game may be using them");
     fs::remove_all(old, ec);
 }
 
@@ -289,15 +289,16 @@ void Make(Packs& packs, const std::string& recipe, const kernel::Disc* disc, con
 }
 
 // ---- switching. The game keeps copies of the disc's files on its cache drive and may use them again, so the cache is cleared
-// whenever the files in use differ from the last start. The state of an unfinished mission was made with the old files and is
-// deleted too. Saves are kept elsewhere.
+// whenever the files in use differ from the last start. The state of an unfinished mission, checkpoint.dat, stays: the game
+// opens it in one place, at the start of a mission, and empties it there ("w+b"), so an old one is never read. Saves are kept
+// elsewhere.
 
 bool Switch(const std::string& now) {
     fs::path stamp = dlc::HddFolder() / "campaign-planes.txt";
     std::error_code ec;
     if (ReadText(stamp) == now) return true;
     bool gone = true;
-    for (const char* name : {"data.zip", "Pandorabridge.bin", "cache_good.txt", "dvdcontent.bin", "checkpoint.dat"}) {
+    for (const char* name : {"data.zip", "Pandorabridge.bin", "cache_good.txt", "dvdcontent.bin"}) {
         fs::remove(dlc::HddFolder() / "Z" / name, ec);
         gone = gone && !ec;
     }
@@ -384,7 +385,7 @@ bool MakePaint(const std::function<bool(const fs::path&, const fs::path&)>& upsc
 
 // ---- the title update. Its archive has its own list of starting values, which replaces the disc's while the DLC is on, and a
 // new game would then own none of the planes. So a changed copy of that archive is made too, and dlc::Prepare puts the copy
-// on the emulated hard disk instead of the imported one.
+// on the emulated hard disk instead of the imported one. Without the copy the planes are off, and the other way round.
 // The program restarts for each mission, so a good copy is reused. UpdateMark holds what it was made from.
 constexpr char kUpdateRecipe[] = "update 1\n";  // another value makes the copy again
 
@@ -403,41 +404,31 @@ bool UpdateReady(const fs::path& folder, const std::string& recipe, const Bytes&
     return ReadText(folder / "done.txt") == done && ReadText(UpdateMark()) == kUpdateRecipe + recipe + done;
 }
 
-void PrepareUpdate() {
-    if (!On()) return;
-    try {
-        const fs::path game = GamePath();
-        std::error_code ec;
-        const bool folder_of_game = fs::is_directory(game, ec);
-        if (app::ProbeGame(folder_of_game ? game / "default.xbe" : game) == app::GameProbe::Match) g_game.emplace(app::Get().game_path, game);
-        if (!dlc::On()) return;
-        Bytes zip, meta, names;
-        Packs packs = ReadPacks();
-        const uint32_t have = packs.have;
-        if (!have || !dlc::ReadUpdate(zip, meta)) return;
-        std::string why;
-        std::unique_ptr<kernel::Disc> disc = OpenGame(why);
-        // without the game's names nothing can be made; Prepare tells the player why
-        if (!why.empty() || !ReadGame(disc.get(), kInputs[0].name, names) || app::Sha1(names) != kInputs[0].sha1) return;
-        // the three files first: if they can't be made the planes are left out, and the update must stay unchanged
-        const std::string recipe = Recipe(packs);
-        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) {});
-        const fs::path folder = app::ExeDir() / "mods" / "campaign-planes-update";
-        if (!UpdateReady(folder, recipe, meta)) {
-            const Bytes imported = meta, made = campaign::BuildUpdate(names, zip, have);
-            if (!dlc::Relist(meta, zip, made)) throw std::runtime_error("its list of files is not as expected");
-            const std::string done = UpdateDone(imported, meta, made), mark = kUpdateRecipe + recipe + done;
-            PutInPlace(folder, {{"autoupdate.zip", &made}, {"contentmeta.xbx", &meta}}, done);
-            WriteFile(UpdateMark(), mark.data(), mark.size());  // without it the copy is made again at the next start
-            LOGR("campaign planes: the changed copy of the title update's data is made");
-        }
-        dlc::g_update_copy = folder;
-    } catch (const std::exception& e) {
-        LOGE("campaign planes: the title update stays as it is: %s", e.what());
+// throws with the reason
+void PrepareUpdate(const std::string& recipe, uint32_t planes) {
+    Bytes zip, meta, names;
+    if (!dlc::ReadUpdate(zip, meta)) throw std::runtime_error("the imported title update is damaged");
+    if (!ReadGame(kernel::MountedDisc(), kInputs[0].name, names) || app::Sha1(names) != kInputs[0].sha1)
+        throw std::runtime_error(std::string("the game's ") + kInputs[0].name + " is not a known one");
+    const fs::path folder = app::ExeDir() / "mods" / "campaign-planes-update";
+    if (!UpdateReady(folder, recipe, meta)) {
+        const Bytes imported = meta, made = campaign::BuildUpdate(names, zip, planes);
+        if (!dlc::Relist(meta, zip, made)) throw std::runtime_error("the title update's list of files is not as expected");
+        const std::string done = UpdateDone(imported, meta, made), mark = kUpdateRecipe + recipe + done;
+        PutInPlace(folder, {{"autoupdate.zip", &made}, {"contentmeta.xbx", &meta}}, done);
+        WriteFile(UpdateMark(), mark.data(), mark.size());  // without it the copy is made again at the next start
+        LOGR("campaign planes: the changed copy of the title update's data is made");
     }
+    if (!dlc::UseUpdateCopy(folder)) throw std::runtime_error("the title update on the emulated hard disk was not put there by the port");
 }
 
+// what Prepare decided, for Start
+uint32_t g_planes = 0;  // one bit each
+bool g_scenes = false;
+std::string g_why;      // the planes are asked for and left out
+
 void Prepare(const Bytes& xbe) {
+    g_planes = 0, g_scenes = false, g_why.clear();
     try {
         std::string why, recipe;
         uint32_t planes = 0;
@@ -455,14 +446,15 @@ void Prepare(const Bytes& xbe) {
                 why = "this edition of the game is not one they work with.";
             } else {
                 planes = packs.have;
-                if (!Ready(recipe)) {
-                    LOGR("campaign planes: making the files");
-                    try {
+                try {
+                    if (!Ready(recipe)) {
+                        LOGR("campaign planes: making the files");
                         Make(packs, recipe, kernel::MountedDisc(), [](double, const char*) {});
-                    } catch (const std::exception& e) {
-                        why = std::string(e.what()) + ".";
-                        planes = 0;
                     }
+                    if (dlc::Merged()) PrepareUpdate(recipe, planes);
+                } catch (const std::exception& e) {
+                    why = std::string(e.what()) + ".";
+                    planes = 0;
                 }
             }
         }
@@ -470,19 +462,31 @@ void Prepare(const Bytes& xbe) {
             if (planes) why = "the game's cache could not be cleared.";
             planes = 0;
         }
-        if (planes) {
-            for (const MadeFile& f : kOutputs) kernel::OverlayFile(f.name, (Folder() / f.name).string());
-            gpu::texturedumper::AddFolder(Folder() / kPaint);
-            LOGR("campaign planes: on (%s)", Names(planes).c_str());
-        } else if (!why.empty()) {
-            Without(why);
-        }
-        campaign_hooks::Set(planes);
-        campaign_scenes::Set(planes && campaign_scenes::Fits(xbe) ? planes : 0);
+        g_planes = planes;
+        g_scenes = planes && campaign_scenes::Fits(xbe);
+        g_why = why;
     } catch (const std::exception& e) {
-        Without(e.what());
+        g_why = e.what();
         Switch({});  // the made files may be in the game's cache still
     }
+    if (!g_planes) dlc::UseUpdateCopy({});
+}
+
+void Start(bool update_good) {
+    if (g_planes && !update_good) {
+        g_planes = 0;
+        g_why = "the title update's data could not be put on the emulated hard disk.";
+        Switch({});
+    }
+    if (g_planes) {
+        for (const MadeFile& f : kOutputs) kernel::OverlayFile(f.name, (Folder() / f.name).string());
+        gpu::texturedumper::AddFolder(Folder() / kPaint);
+        LOGR("campaign planes: on (%s)", Names(g_planes).c_str());
+    } else if (!g_why.empty()) {
+        Without(g_why);
+    }
+    campaign_hooks::Set(g_planes);
+    campaign_scenes::Set(g_scenes ? g_planes : 0);
 }
 
 bool Wanted() { return dlc::HasArgument(L"--prepare") && dlc::HasArgument(L"--campaign-planes"); }

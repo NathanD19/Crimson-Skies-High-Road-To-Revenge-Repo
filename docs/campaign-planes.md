@@ -47,7 +47,7 @@ The save holds which of the four are upgraded, the money and tokens, and the nam
 | Turns the option on with an older save | The four planes are in the hangar, not upgraded |
 | Turns it off with one of them selected | The Devastator is flown. The save keeps the planes and upgrades, also for when it is turned on again |
 | Has a plane selected whose download is missing or damaged | The same, for that plane |
-| Changes the option in the middle of a mission | That mission starts again (`checkpoint.dat` is deleted). Not tested |
+| Changes the option in the middle of a mission | The mission is flown from its start, as after any restart of the game: it empties `checkpoint.dat` at the start of a mission and never reads an older one. The file is left alone |
 | Opens the save in a version without this mod | With one of the planes selected, a Devastator or an enemy's Fury is flown, and Gauntlet may not go on. Picking a plane in the hangar puts that right. Tried only in part |
 | Goes back to a version without this mod while the option is on | The game may still use the mod's files from its cache in `hdd\Z`. Turn the option off and start the game once first, or empty `hdd\Z`. Not tested |
 
@@ -89,6 +89,9 @@ In the game, on one PC with Windows 11 and a GeForce RTX 5090, mostly in unatten
 - a mission in each plane with its weapons, and the four upgrades bought;
 - a copy of a real save with the option on, off and on again;
 - landing and taking off: the Pandora's dock and a strip with all four, a gun with the Vampire, a service station with the Hellhound and the Vampire;
+- a mission with the upgraded Vampire selected: with the mod off, with the DLC off too, and without the Vampire's pack the Devastator is flown;
+- a System Link match with the mod off and the DLC on, both players on one PC in its Firebrand;
+- the title update and the planes together, with a build that stops before the game: either both are in use, or the planes are left out;
 - missing, damaged and cut short downloads, and files of the mod deleted or damaged: the game starts each time;
 - the tick in RecompLauncher 0.95.0-beta.2, with a local build.
 

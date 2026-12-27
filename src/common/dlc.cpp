@@ -36,7 +36,7 @@ namespace fs = std::filesystem;
 namespace dlc {
 
 bool g_on = false;
-fs::path g_update_copy;
+static fs::path g_update_copy;  // empty: the update as imported
 
 namespace {
 
@@ -50,21 +50,33 @@ constexpr char kUpdateData[] = "autoupdate.zip";
 constexpr char kUpdateProgram[] = "default.xbe";
 constexpr char kCopyDone[] = "done.txt";  // in g_update_copy
 constexpr size_t kMaxFile = 64u << 20;   // the biggest pack file is 25 MB
+constexpr size_t kMaxMeta = 1u << 20;
+constexpr uint64_t kMaxTotal = 512u << 20;  // read in one import: the whole set is 88 MB
 constexpr size_t kMaxFiles = 50000;      // in the folder or zip the player picks
 constexpr int kMaxDepth = 8;
 
 enum class Kind { Plane, Map, Modes };
+// Only the downloads as they were published are taken. A player's copy may come from anywhere, and the list inside it proves
+// nothing about where it came from, so the SHA-1 of each list is known here; the list has the SHA-1 of every file. The
+// signature in front of it is not part of that, as each console makes its own.
 struct Pack {
     uint64_t id;
     Kind kind;
     const char* name;
+    const char* list;
 };
-// 4D530021:01000102 and 01000103 are the Japanese editions of the Fury and Caverns, with the same files
+// 4D530021:01000102 and 01000103 are the Japanese editions of the Fury and Caverns; they are left out
 constexpr Pack kPacks[] = {
-    {0x4D53002101000001, Kind::Plane, "Firebrand"}, {0x4D53002101000002, Kind::Plane, "Fury"},
-    {0x4D53002101000003, Kind::Map, "Caverns"},     {0x4D53002101000004, Kind::Modes, "Chicken Pox and Gun Heist"},
-    {0x4D53002101000005, Kind::Plane, "Vampire"},   {0x4D53002101000006, Kind::Plane, "Hellhound"},
-    {0x4D53002101000007, Kind::Map, "Lost Plateau"}, {0x4D53002101000008, Kind::Map, "Badlands"}};
+    {0x4D53002101000001, Kind::Plane, "Firebrand", "207e83648799daf45afa941ecc627a9f09144397"},
+    {0x4D53002101000002, Kind::Plane, "Fury", "1cdc30fec73a9f722808736b87b436a4b94771b9"},
+    {0x4D53002101000003, Kind::Map, "Caverns", "92dba6ab0785ee957d358e4f1ec124a847e0b8c0"},
+    {0x4D53002101000004, Kind::Modes, "Chicken Pox and Gun Heist", "60644a641611cfc03c710716f529a1577be5eff8"},
+    {0x4D53002101000005, Kind::Plane, "Vampire", "171ee55438b491f3fbaad3c1e9e121b0ca845b18"},
+    {0x4D53002101000006, Kind::Plane, "Hellhound", "5abc087dfef1da99f4227f11fe98cd3d774cebc5"},
+    {0x4D53002101000007, Kind::Map, "Lost Plateau", "20496e348486e1b28ff8fda97597ae1b417f02e6"},
+    {0x4D53002101000008, Kind::Map, "Badlands", "3c4467ee5d9534e80d85c536c956a4183f61a06f"}};
+constexpr char kUpdateList[] = "dfc1aca5c72961a7cc22778481e06eb0edaef7fb";          // the USA (NTSC) title update
+constexpr char kEuropeanUpdateList[] = "8df411af3ca61b49a09ebe6ee0ac05c92061daf1";  // the same data, another program
 
 std::string Hex(uint64_t v) {
     char b[17];
@@ -110,10 +122,15 @@ using Sha1 = std::array<uint8_t, 20>;
 struct Meta {
     Bytes b;
     uint64_t id = 0;  // 0 in the title update
-    std::map<std::string, Sha1> files;  // by name, in lower case
+    std::string list;  // the SHA-1 of the list of files, in hex
+    struct File {
+        uint32_t size = 0;
+        Sha1 sha1{};
+    };
+    std::map<std::string, File> files;  // by name, in lower case
 
     bool Parse() {
-        if (b.size() < kSigned || b.size() > (1u << 20) || std::memcmp(b.data() + kSignature, "XCSF", 4)) return false;
+        if (b.size() < kSigned || b.size() > kMaxMeta || std::memcmp(b.data() + kSignature, "XCSF", 4)) return false;
         if (U32(b, 0x24) != kTitle) return false;
         id = uint64_t(U32(b, 0x2C)) << 32 | U32(b, 0x28);
         uint32_t at = U32(b, kFileList), size = U32(b, kFileList + 4);
@@ -121,17 +138,19 @@ struct Meta {
         uint8_t digest[20];
         Digest(b.data() + at, size, digest);
         if (std::memcmp(digest, b.data() + kFileList + 8, sizeof digest)) return false;
-        const Bytes list(b.begin() + at, b.begin() + at + size);
-        const uint32_t count = U32(list, 0);
-        size_t entry = U32(list, 8);
+        const Bytes part(b.begin() + at, b.begin() + at + size);
+        list = app::Sha1(part);
+        const uint32_t count = U32(part, 0);
+        size_t entry = U32(part, 8);
         if (!count || count >= 64 || entry != 12 + sizeof(Sha1) * count) return false;
         files.clear();
         for (uint32_t i = 0; i < count; i++) {
-            const size_t length = U32(list, entry + 4) >> 16, which = U32(list, entry + 20) & 0xFFFF;
-            if (entry + 22 + length > list.size() || which >= count) return false;
-            const auto name = list.begin() + std::ptrdiff_t(entry + 22);
-            Sha1& sha1 = files[Lower(std::string(name, name + std::ptrdiff_t(length)))];
-            std::copy_n(list.begin() + std::ptrdiff_t(12 + sizeof(Sha1) * which), sizeof(Sha1), sha1.begin());
+            const size_t length = U32(part, entry + 4) >> 16, which = U32(part, entry + 20) & 0xFFFF;
+            if (entry + 22 + length > part.size() || which >= count) return false;
+            const auto name = part.begin() + std::ptrdiff_t(entry + 22);
+            File& file = files[Lower(std::string(name, name + std::ptrdiff_t(length)))];
+            file.size = U32(part, entry + 8);
+            std::copy_n(part.begin() + std::ptrdiff_t(12 + sizeof(Sha1) * which), sizeof(Sha1), file.sha1.begin());
             entry = (entry + 22 + length + 3) & ~size_t(3);
         }
         return files.size() == count;
@@ -144,10 +163,11 @@ struct Meta {
     }
     // is this the file that the list has under this name
     bool Lists(const std::string& name, const Bytes& file) const {
+        auto it = files.find(name);
+        if (it == files.end() || it->second.size != file.size()) return false;
         Sha1 digest;
         Digest(file.data(), file.size(), digest.data());
-        auto it = files.find(name);
-        return it != files.end() && it->second == digest;
+        return it->second.sha1 == digest;
     }
     // what a console does when it saves a download: HMAC-SHA1 with a key made from its hard disk key and the title.
     // The port's hard disk key (kernel export XboxHDKey) is all zeros
@@ -175,6 +195,7 @@ bool Signed(const fs::path& path) {
 
 struct Entry {
     std::string name;  // lower case, no folder
+    uint64_t size;
     std::function<bool(Bytes&)> read;
 };
 using Folders = std::map<std::string, std::vector<Entry>>;
@@ -187,9 +208,11 @@ bool ListFolder(const fs::path& root, Folders& out) {
         if (++n > kMaxFiles) return false;
         if (it.depth() >= kMaxDepth) it.disable_recursion_pending();
         std::error_code one;
-        if (!it->is_regular_file(one) || it->file_size(one) > kMaxFile) continue;
+        if (!it->is_regular_file(one)) continue;
+        const uint64_t size = it->file_size(one);
+        if (one || size > kMaxFile) continue;
         fs::path p = it->path();
-        out[Utf8(p.parent_path())].push_back({Lower(Utf8(p.filename())), [p](Bytes& b) { return ReadFile(p, b); }});
+        out[Utf8(p.parent_path())].push_back({Lower(Utf8(p.filename())), size, [p](Bytes& b) { return ReadFile(p, b); }});
     }
     return !ec;
 }
@@ -219,7 +242,7 @@ bool ListZip(Zip& zip, Folders& out) {
         size_t slash = name.rfind('/');
         size_t size = size_t(s.m_uncomp_size);
         out[slash == name.npos ? "" : name.substr(0, slash)].push_back(
-            {Lower(slash == name.npos ? name : name.substr(slash + 1)), [&zip, i, size](Bytes& b) {
+            {Lower(slash == name.npos ? name : name.substr(slash + 1)), size, [&zip, i, size](Bytes& b) {
                  b.resize(size);
                  return mz_zip_reader_extract_to_mem(&zip.z, i, b.data(), b.size(), 0) != 0;
              }});
@@ -239,16 +262,35 @@ bool PlainName(const std::string& s) {
            std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'; });
 }
 
-enum class Found { Nothing, Damaged, Whole };
-Found ReadDownload(const std::vector<Entry>& folder, Download& d) {
+const Pack* PackOf(const Meta& meta) {
+    for (const Pack& p : kPacks)
+        if (p.id == meta.id) return &p;
+    return nullptr;
+}
+
+bool IsUpdate(const Meta& meta) { return !meta.id && meta.files.count(kUpdateProgram) && meta.files.count(kUpdateData); }
+
+// of an unknown one only the list is read. left: how much may still be read in this import
+enum class Found { Nothing, Unknown, Damaged, Whole, TooMuch };
+Found ReadDownload(const std::vector<Entry>& folder, Download& d, uint64_t& left) {
+    auto read = [&](const Entry& e, uint64_t size, Bytes& b) {
+        if (e.size > size) return false;
+        const bool fits = e.size <= left;
+        left -= fits ? e.size : left;
+        return fits && e.read(b);
+    };
     auto meta = std::find_if(folder.begin(), folder.end(), [](const Entry& e) { return e.name == kMeta; });
-    if (meta == folder.end() || !meta->read(d.meta.b) || !d.meta.Parse()) return Found::Nothing;
+    if (meta == folder.end() || !read(*meta, kMaxMeta, d.meta.b) || !d.meta.Parse()) return Found::Nothing;
+    const Pack* pack = PackOf(d.meta);
+    if (!pack && !IsUpdate(d.meta)) return Found::Nothing;
+    if (d.meta.list != (pack ? pack->list : kUpdateList)) return Found::Unknown;
     for (const Entry& e : folder) {
         Bytes b;
-        if (!d.meta.files.count(e.name) || !PlainName(e.name) || !e.read(b) || !d.meta.Lists(e.name, b)) continue;
-        d.files[e.name] = std::move(b);
+        auto listed = d.meta.files.find(e.name);
+        if (listed == d.meta.files.end() || d.files.count(e.name) || !PlainName(e.name)) continue;
+        if (e.size == listed->second.size && read(e, kMaxFile, b) && d.meta.Lists(e.name, b)) d.files[e.name] = std::move(b);
     }
-    return d.files.size() == d.meta.files.size() ? Found::Whole : Found::Damaged;
+    return d.files.size() == d.meta.files.size() ? Found::Whole : left ? Found::Damaged : Found::TooMuch;
 }
 
 std::string UpdateList() {
@@ -257,15 +299,41 @@ std::string UpdateList() {
     return s;
 }
 
+fs::path With(fs::path path, const char* end) { return path += end; }
+
+// Written beside the one that is there, which is replaced only when the new one is whole
 bool SaveDownload(const fs::path& dir, Download& d) {
+    const fs::path fresh = With(dir, ".new"), old = With(dir, ".old");
     std::error_code ec;
-    fs::create_directories(dir, ec);
-    if (ec) return false;
-    fs::remove(dir / kMeta, ec);  // last again: a folder without it is not used
-    for (auto& [name, data] : d.files)
-        if (!WriteFile(dir / name, data)) return false;
+    fs::remove_all(fresh, ec);
+    fs::create_directories(fresh, ec);
+    bool good = !ec;
+    for (auto& [name, data] : d.files) good = good && WriteFile(fresh / name, data);
     d.meta.Sign();
-    return WriteFile(dir / kMeta, d.meta.b);
+    good = good && WriteFile(fresh / kMeta, d.meta.b);
+    if (good) {
+        fs::remove_all(old, ec);
+        const bool had = fs::exists(dir, ec);
+        if (had) fs::rename(dir, old, ec);
+        if (!ec) {
+            fs::rename(fresh, dir, ec);
+            std::error_code back;
+            if (ec && had) fs::rename(old, dir, back);
+        }
+        good = !ec;
+    }
+    fs::remove_all(good ? old : fresh, ec);
+    return good;
+}
+
+// a run that was stopped between SaveDownload's two renames
+void Recover() {
+    auto one = [](const fs::path& dir) {
+        std::error_code ec;
+        if (!fs::exists(dir, ec) && fs::exists(With(dir, ".old"), ec)) fs::rename(With(dir, ".old"), dir, ec);
+    };
+    for (const Pack& p : kPacks) one(Store() / "c" / Hex(p.id));
+    one(Store() / "u");
 }
 
 bool HasPack(const Pack& p) {
@@ -274,7 +342,9 @@ bool HasPack(const Pack& p) {
 }
 bool HasUpdate() {
     std::error_code ec;
-    return fs::is_regular_file(Store() / "u" / kMeta, ec) && fs::is_regular_file(Store() / "u" / kUpdateProgram, ec);
+    for (const char* name : {kMeta, kUpdateProgram, kUpdateData})
+        if (!fs::is_regular_file(Store() / "u" / name, ec)) return false;
+    return true;
 }
 
 // a .zip the player put in the dlc folder, else the folder itself
@@ -307,147 +377,6 @@ fs::path DownloadsAround(const fs::path& meta) {
 
 // ---- the emulated hard disk
 
-bool SameFile(const fs::path& a, const fs::path& b) {
-    Bytes x, y;
-    return ReadFile(a, x) && ReadFile(b, y) && x == y;
-}
-
-// is the file there still the stored one: a second name of it, or a copy with its size and time
-bool Placed(const fs::path& from, const fs::path& to) {
-    std::error_code ec;
-    if (fs::equivalent(from, to, ec) && !ec) return true;
-    const uintmax_t size = fs::file_size(to, ec);
-    return !ec && size == fs::file_size(from, ec) && fs::last_write_time(to, ec) == fs::last_write_time(from, ec) && !ec;
-}
-
-// each file as a second name of the stored one where the drive can do that, else a copy; the program is not for the game
-void Place(const fs::path& from, const fs::path& to) {
-    std::error_code ec;
-    std::vector<fs::path> names;
-    for (auto& e : fs::directory_iterator(from, ec)) {
-        std::string name = Lower(Utf8(e.path().filename()));
-        if (name == kMeta || name == kCopyDone || name.ends_with(".tmp") || name.ends_with(".xbe")) continue;
-        names.push_back(e.path().filename());
-    }
-    if (SameFile(from / kMeta, to / kMeta) &&
-        std::all_of(names.begin(), names.end(), [&](const fs::path& name) { return Placed(from / name, to / name); }))
-        return;
-    fs::create_directories(to, ec);
-    fs::remove(to / kMeta, ec);
-    names.push_back(kMeta);  // last: the game skips a pack without it
-    for (const fs::path& name : names) {
-        std::error_code failed;
-        fs::remove(to / name, failed);
-        fs::create_hard_link(from / name, to / name, failed);
-        if (failed) fs::copy_file(from / name, to / name, fs::copy_options::overwrite_existing, failed);
-        if (failed) {  // without its contentmeta.xbx, so the next start tries again
-            LOGE("dlc: %s could not be written: %s", Utf8(to / name).c_str(), failed.message().c_str());
-            return;
-        }
-    }
-}
-
-// a pack that Place put there: its contentmeta.xbx, the files that lists, and the folder when that leaves it empty
-void TakeAway(const fs::path& to) {
-    Meta meta;
-    if (!ReadFile(to / kMeta, meta.b) || !meta.Parse()) return;
-    std::error_code ec;
-    for (auto& [name, sha1] : meta.files)
-        if (PlainName(name)) fs::remove(to / name, ec);
-    fs::remove(to / kMeta, ec);
-    fs::remove(to, ec);
-}
-
-std::string FileSha1(const fs::path& path) {
-    Bytes b;
-    return ReadFile(path, b) ? app::Sha1(b) : std::string();
-}
-
-// ---- the title update's data on the hard disk: as imported, or g_update_copy. The copy may be built again while an older
-// one is on the hard disk, and the player may delete the dlc folder, so the contentmeta.xbx put there is noted by its SHA-1
-
-fs::path UpdateNote() { return HddFolder() / "dlc-update.txt"; }
-
-// done.txt, three lines: the imported contentmeta.xbx the copy was made from, and the copy's two files
-bool CopyFits(const fs::path& copy) {
-    if (copy.empty()) return false;
-    Bytes done;
-    if (!ReadFile(copy / kCopyDone, done)) {
-        LOGR("dlc: no finished copy of the title update's data in %s, the imported one is used", Utf8(copy).c_str());
-        return false;
-    }
-    std::string want = "update " + FileSha1(Store() / "u" / kMeta) + "\n" + kMeta + " " + FileSha1(copy / kMeta) + "\n" +
-                       kUpdateData + " " + FileSha1(copy / kUpdateData) + "\n";
-    if (std::string(done.begin(), done.end()) == want && Signed(copy / kMeta)) return true;
-    LOGR("dlc: the copy of the title update's data in %s does not match, the imported one is used", Utf8(copy).c_str());
-    return false;
-}
-
-// ours to remove or replace: as imported, or what the note says was put there
-bool UpdateIsOurs() {
-    std::string there = FileSha1(HardDisk() / "$u" / kMeta);
-    if (there.empty()) return false;
-    Bytes note;
-    if (ReadFile(UpdateNote(), note) && std::string(note.begin(), note.end()) == there) return true;
-    return there == FileSha1(Store() / "u" / kMeta);
-}
-
-void TakeUpdateAway() {
-    std::error_code ec;
-    fs::path to = HardDisk() / "$u";
-    if (UpdateIsOurs()) {
-        fs::remove(to / kMeta, ec);
-        fs::remove(to / kUpdateData, ec);
-        fs::remove(to, ec);  // when empty
-    }
-    fs::remove(UpdateNote(), ec);
-}
-
-void PlaceUpdate() {
-    const fs::path from = CopyFits(g_update_copy) ? g_update_copy : Store() / "u", to = HardDisk() / "$u";
-    std::string sha1 = FileSha1(from / kMeta);
-    if (sha1 != FileSha1(to / kMeta) && UpdateIsOurs()) TakeUpdateAway();
-    // before the files: a run stopped in between leaves nothing that is not known as ours
-    std::error_code ec;
-    fs::create_directories(HddFolder(), ec);
-    WriteFile(UpdateNote(), Bytes(sha1.begin(), sha1.end()));
-    Place(from, to);
-    LOGR("dlc: the title update's data is %s", from == g_update_copy ? "the changed copy" : "as imported");
-}
-
-// The packs that Place put on the hard disk, a line for each: the id and its contentmeta.xbx's SHA-1. They can be taken away
-// with it after the dlc folder was deleted, and one that the player put there by hand is left alone
-fs::path PacksNote() { return HddFolder() / "dlc-packs.txt"; }
-
-void PlacePacks(bool on) {
-    Bytes old;
-    ReadFile(PacksNote(), old);
-    const std::string before(old.begin(), old.end());
-    std::string note;
-    if (on)
-        for (const Pack& p : kPacks)
-            if (HasPack(p)) note += Hex(p.id) + " " + FileSha1(Store() / "c" / Hex(p.id) / kMeta) + "\n";
-    // before the files, as with the update. The lines of the packs that go now stay until they are gone
-    std::error_code ec;
-    if (on && note != before) {
-        const std::string both = note + before;
-        fs::create_directories(HddFolder(), ec);
-        WriteFile(PacksNote(), Bytes(both.begin(), both.end()));
-    }
-    for (const Pack& p : kPacks) {
-        const fs::path from = Store() / "c" / Hex(p.id), to = HardDisk() / "$C" / Hex(p.id);
-        if (on && HasPack(p)) {
-            Place(from, to);
-            continue;
-        }
-        const std::string there = FileSha1(to / kMeta);
-        if (there.empty()) continue;
-        if (before.find(Hex(p.id) + " " + there + "\n") != before.npos || there == FileSha1(from / kMeta)) TakeAway(to);
-    }
-    if (note.empty()) fs::remove(PacksNote(), ec);
-    else if (note != before) WriteFile(PacksNote(), Bytes(note.begin(), note.end()));
-}
-
 // a whole argument, not a piece of a path; its value after '='
 std::optional<fs::path> Argument(const wchar_t* flag) {
     int argc = 0;
@@ -460,6 +389,166 @@ std::optional<fs::path> Argument(const wchar_t* flag) {
     }
     if (argv) LocalFree(argv);
     return found;
+}
+
+// the files of a folder that go onto the hard disk, all there and as its contentmeta.xbx lists them. The game never reads the
+// programs: the update's is merged in by the port. quick: by size alone
+bool Whole(const fs::path& dir, Meta& meta, bool quick = false) {
+    if (!ReadFile(dir / kMeta, meta.b) || !meta.Parse()) return false;
+    for (auto& [name, file] : meta.files) {
+        Bytes b;
+        std::error_code ec;
+        if (name.ends_with(".xbe")) continue;
+        if (!PlainName(name) || fs::file_size(dir / name, ec) != file.size || ec) return false;
+        if (!quick && (!ReadFile(dir / name, b) || !meta.Lists(name, b))) return false;
+    }
+    return true;
+}
+
+// Each file as a second name of the stored one where the drive can do that, else a copy. Every file is checked first, those
+// already there or the stored ones. False when the folder does not have them all; without its contentmeta.xbx the game skips it
+// and the next start tries again
+bool Place(const fs::path& from, const fs::path& to, const std::string& list) {
+    // the game starts again for each mission: those files were read and checked when the player started it
+    static const bool again = Argument(L"--relaunched").has_value();
+    Meta there, meta;
+    Bytes stored;
+    if (ReadFile(from / kMeta, stored) && Whole(to, there, again) && there.b == stored && there.list == list) return true;
+    std::error_code ec;
+    fs::remove(to / kMeta, ec);
+    if (!Whole(from, meta) || meta.list != list) {
+        LOGE("dlc: %s is damaged: import the DLC again", Utf8(from).c_str());
+        return false;
+    }
+    fs::create_directories(to, ec);
+    std::vector<fs::path> names;
+    for (auto& [name, file] : meta.files)
+        if (!name.ends_with(".xbe")) names.push_back(name);
+    names.push_back(kMeta);  // last: the game skips a pack without it
+    for (const fs::path& name : names) {
+        std::error_code failed;
+        fs::remove(to / name, failed);
+        fs::create_hard_link(from / name, to / name, failed);
+        if (failed) fs::copy_file(from / name, to / name, fs::copy_options::overwrite_existing, failed);
+        if (failed) {
+            LOGE("dlc: %s could not be written: %s", Utf8(to / name).c_str(), failed.message().c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+// what Place put there: the files that its contentmeta.xbx lists (else the stored one's), and the folder when that leaves it
+// empty. False when some of it is still there
+bool TakeAway(const fs::path& from, const fs::path& to) {
+    Meta meta;
+    std::error_code ec;
+    bool gone = true;
+    if ((ReadFile(to / kMeta, meta.b) && meta.Parse()) || (ReadFile(from / kMeta, meta.b) && meta.Parse()))
+        for (auto& [name, file] : meta.files)
+            if (PlainName(name) && !name.ends_with(".xbe")) fs::remove(to / name, ec), gone = gone && !ec;
+    fs::remove(to / kMeta, ec);
+    gone = gone && !ec;
+    fs::remove(to, ec);
+    return gone;
+}
+
+std::string FileSha1(const fs::path& path) {
+    Bytes b;
+    return ReadFile(path, b) ? app::Sha1(b) : std::string();
+}
+
+// ---- What Place put on the hard disk is noted there: the SHA-1 of its contentmeta.xbx, for a pack behind its id. So it can be
+// taken away again, also after the dlc folder was deleted, and what the player put there by hand is never replaced or removed
+
+fs::path UpdateNote() { return HddFolder() / "dlc-update.txt"; }
+fs::path PacksNote() { return HddFolder() / "dlc-packs.txt"; }
+
+std::string ReadNote(const fs::path& note) {
+    Bytes b;
+    ReadFile(note, b);
+    return {b.begin(), b.end()};
+}
+
+// written before the files: a run stopped in between leaves nothing that is not known as ours
+bool WriteNote(const fs::path& note, const std::string& text) {
+    std::error_code ec;
+    if (text.empty()) return fs::remove(note, ec), !ec;
+    if (ReadNote(note) == text) return true;
+    fs::create_directories(HddFolder(), ec);
+    return WriteFile(note, Bytes(text.begin(), text.end()));
+}
+
+// is a folder on the hard disk ours: noted, a second name of the stored files, or not there at all
+bool Ours(const fs::path& from, const fs::path& to, const std::string& id, const std::string& noted) {
+    std::error_code ec;
+    if (!fs::exists(to, ec) || fs::is_empty(to, ec)) return true;
+    const std::string there = FileSha1(to / kMeta);
+    if (there.empty()) return !noted.empty() && noted.find(id) != noted.npos;  // stopped half way
+    return noted.find(id + there) != noted.npos || (fs::equivalent(from / kMeta, to / kMeta, ec) && !ec);
+}
+
+bool UpdateIsOurs() { return Ours(Store() / "u", HardDisk() / "$u", "", ReadNote(UpdateNote())); }
+
+// done.txt, three lines: the imported contentmeta.xbx the copy was made from, and the copy's two files
+bool CopyFits(const fs::path& copy) {
+    Bytes done;
+    if (!ReadFile(copy / kCopyDone, done)) {
+        LOGR("dlc: no finished copy of the title update's data in %s", Utf8(copy).c_str());
+        return false;
+    }
+    std::string want = "update " + FileSha1(Store() / "u" / kMeta) + "\n" + kMeta + " " + FileSha1(copy / kMeta) + "\n" +
+                       kUpdateData + " " + FileSha1(copy / kUpdateData) + "\n";
+    if (std::string(done.begin(), done.end()) == want && Signed(copy / kMeta)) return true;
+    LOGR("dlc: the copy of the title update's data in %s does not match", Utf8(copy).c_str());
+    return false;
+}
+
+void TakeUpdateAway() {
+    if (!UpdateIsOurs() || TakeAway(Store() / "u", HardDisk() / "$u")) WriteNote(UpdateNote(), "");
+}
+
+// is the update's data on the hard disk, as the merged program needs it
+bool PlaceUpdate() {
+    const fs::path from = g_update_copy.empty() ? Store() / "u" : g_update_copy, to = HardDisk() / "$u";
+    Meta meta;
+    if (!UpdateIsOurs()) {
+        const bool good = Whole(to, meta) && meta.list == kUpdateList && Signed(to / kMeta);
+        LOGR("dlc: the title update's data on the hard disk was not put there by the port and stays%s", good ? "" : ", but it is not usable");
+        return good;
+    }
+    const std::string sha1 = FileSha1(from / kMeta);
+    if (sha1 != FileSha1(to / kMeta) && !TakeAway(from, to)) return false;
+    // a copy was checked by UseUpdateCopy, and has a list of its own
+    if (!g_update_copy.empty() && !(ReadFile(from / kMeta, meta.b) && meta.Parse())) return false;
+    if (!WriteNote(UpdateNote(), sha1) || !Place(from, to, g_update_copy.empty() ? kUpdateList : meta.list)) return false;
+    LOGR("dlc: the title update's data is %s", g_update_copy.empty() ? "as imported" : "the changed copy");
+    return true;
+}
+
+void PlacePacks(bool on) {
+    const std::string before = ReadNote(PacksNote());
+    std::string note;
+    std::vector<const Pack*> put, take;
+    for (const Pack& p : kPacks) {
+        const fs::path from = Store() / "c" / Hex(p.id), to = HardDisk() / "$C" / Hex(p.id);
+        const bool wanted = on && HasPack(p);
+        if (!Ours(from, to, Hex(p.id) + " ", before)) {
+            if (wanted) LOGR("dlc: %s on the hard disk was not put there by the port and stays", p.name);
+            continue;
+        }
+        if (wanted) note += Hex(p.id) + " " + FileSha1(from / kMeta) + "\n";
+        (wanted ? put : take).push_back(&p);
+    }
+    // the old lines stay until what they name is gone
+    if (on && note != before && !WriteNote(PacksNote(), note + before)) return;
+    for (const Pack* p : put) Place(Store() / "c" / Hex(p->id), HardDisk() / "$C" / Hex(p->id), p->list);
+    for (const Pack* p : take) {
+        const std::string id = Hex(p->id) + " ";
+        if (TakeAway(Store() / "c" / Hex(p->id), HardDisk() / "$C" / Hex(p->id))) continue;
+        for (size_t at = before.find(id); at != before.npos; at = before.find(id, at + 1)) note += before.substr(at, before.find('\n', at) + 1 - at);
+    }
+    WriteNote(PacksNote(), note);
 }
 
 std::mutex g_mu;  // g_result
@@ -500,6 +589,7 @@ Installed Check() {
 }
 
 Result Import(const fs::path& given) {
+    Recover();
     std::error_code ec;
     fs::path source = given;
     if (fs::is_regular_file(source, ec) && Lower(Utf8(source.filename())) == kMeta) source = DownloadsAround(source);
@@ -508,43 +598,48 @@ Result Import(const fs::path& given) {
     bool listed = fs::is_directory(source, ec) ? ListFolder(source, folders) : zip.Open(source) && ListZip(zip, folders);
     if (!listed) return {false, "That is not a folder or .zip this can read (or it holds too many files)."};
 
-    const std::string update_sha1 = xbe_merge::UpdateSha1(UpdateList());
-    int saved = 0;
-    bool update = false, other_update = false;
-    std::string damaged;
+    std::vector<std::string> saved;
+    bool european = false;
+    std::string damaged, unknown;
+    uint64_t left = kMaxTotal;
     for (auto& [dir, files] : folders) {
         Download d;
-        Found found = ReadDownload(files, d);
+        const Found found = ReadDownload(files, d, left);
+        if (!left) break;
         if (found == Found::Nothing) continue;
-        const Pack* pack = nullptr;
-        for (const Pack& p : kPacks)
-            if (p.id == d.meta.id) pack = &p;
-        const bool is_update = !pack && d.meta.files.count(kUpdateProgram) && d.meta.files.count(kUpdateData);
-        if (!pack && !is_update) continue;
-        LOGR("dlc: %s in %s: %s", pack ? pack->name : "title update", dir.c_str(), found == Found::Whole ? "whole" : "damaged");
-        if (found == Found::Damaged) {
-            damaged += (damaged.empty() ? "" : ", ") + std::string(pack ? pack->name : "the title update");
+        const Pack* pack = PackOf(d.meta);
+        const std::string name = pack ? pack->name : "the title update";
+        LOGR("dlc: %s in %s: %s, list %s", name.c_str(), dir.c_str(),
+             found == Found::Whole ? "whole" : found == Found::Damaged ? "damaged" : "not a known version", d.meta.list.c_str());
+        if (found == Found::Unknown && d.meta.list == kEuropeanUpdateList) {
+            european = true;
             continue;
         }
-        if (is_update && app::Sha1(d.files[kUpdateProgram]) != update_sha1) {
-            other_update = true;  // the PAL one: the same data with a program made for the European disc
+        if (found != Found::Whole) {
+            std::string& names = found == Found::Damaged ? damaged : unknown;
+            names += (names.empty() ? "" : ", ") + name;
             continue;
         }
-        if (is_update) d.files.erase("downloader.xbe");  // the console's update screen
+        if (std::find(saved.begin(), saved.end(), name) != saved.end()) continue;
+        if (!pack) d.files.erase("downloader.xbe");  // the console's update screen
         if (!SaveDownload(pack ? Store() / "c" / Hex(pack->id) : Store() / "u", d))
-            return {false, "The DLC could not be saved in the dlc folder: check the free space and that the folder can be written to."};
-        saved += pack != nullptr;
-        update |= is_update;
+            return {false, "The DLC could not be saved in the dlc folder: check the free space and that the folder can be written to. "
+                           "What was imported before is kept."};
+        saved.push_back(name);
     }
-    LOGR("dlc: %d packs and %s title update from %s", saved, update ? "the" : "no", Utf8(source).c_str());
-    if (!saved && !update) {
+    const bool update = std::find(saved.begin(), saved.end(), "the title update") != saved.end();
+    LOGR("dlc: %d packs and %s title update from %s", int(saved.size()) - update, update ? "the" : "no", Utf8(source).c_str());
+    if (saved.empty()) {
+        if (!left) return {false, "There is far more in it than the DLC. Choose the DLC's own folder or .zip."};
         if (!damaged.empty()) return {false, "The files are damaged or incomplete: " + damaged + "."};
-        return {false, other_update ? "Only the European title update was found. The USA (NTSC) one is needed."
-                                    : "No Crimson Skies DLC was found there."};
+        if (!unknown.empty()) return {false, "Not the files as they were published, so not imported: " + unknown + "."};
+        return {false, european ? "Only the European title update was found. The USA (NTSC) one is needed."
+                                : "No Crimson Skies DLC was found there."};
     }
     Installed now = Check();
     std::string text = "Imported: " + now.Text() + ".";
     if (!damaged.empty()) text += " Damaged and left out: " + damaged + ".";
+    if (!unknown.empty()) text += " Left out, not as published: " + unknown + ".";
     if (!now.update) text += " Without the USA title update only the maps can be played.";
     return {true, text};
 }
@@ -564,7 +659,7 @@ Plane ReadPlane(const char* plane, Bytes& zip) {
         Meta meta;
         fs::path dir = Store() / "c" / Hex(p.id);
         const std::string name = "content_pf_" + Lower(plane) + ".zip";
-        bool whole = ReadFile(dir / kMeta, meta.b) && meta.Parse() && ReadFile(dir / name, zip) && meta.Lists(name, zip);
+        bool whole = ReadFile(dir / kMeta, meta.b) && meta.Parse() && meta.list == p.list && ReadFile(dir / name, zip) && meta.Lists(name, zip);
         if (!whole) zip.clear();
         return whole ? Plane::Whole : Plane::Damaged;
     }
@@ -573,7 +668,8 @@ Plane ReadPlane(const char* plane, Bytes& zip) {
 
 bool ReadUpdate(Bytes& zip, Bytes& meta) {
     Meta m;
-    if (!HasUpdate() || !ReadFile(Store() / "u" / kMeta, m.b) || !m.Parse() || !ReadFile(Store() / "u" / kUpdateData, zip) ||
+    if (!HasUpdate() || !ReadFile(Store() / "u" / kMeta, m.b) || !m.Parse() || m.list != kUpdateList ||
+        !ReadFile(Store() / "u" / kUpdateData, zip) ||
         !m.Lists(kUpdateData, zip))
         return false;
     meta = m.b;
@@ -628,36 +724,54 @@ int Run() {
     return r.ok ? 0 : 1;
 }
 
-void Prepare() {
-    try {
-        const bool on = On();
-        // without the update's program its data must go too, also when the dlc folder was deleted by hand
-        on && HasUpdate() ? PlaceUpdate() : TakeUpdateAway();
-        PlacePacks(on);
-        if (std::error_code ec; fs::is_directory(Store(), ec)) LOGR("dlc: %s (%s)", on ? "on" : "off", Check().Text().c_str());
-    } catch (const std::exception& e) {
-        LOGE("dlc: %s", e.what());
-    }
-}
+bool g_merged = false;  // the game's program has the title update in it
 
 void Program(Bytes& xbe) {
+    g_merged = false;
+    Recover();
     if (!On() || !HasUpdate()) return;
+    Meta meta;
     Bytes update, merged;
-    if (!ReadFile(Store() / "u" / kUpdateProgram, update)) {
-        LOGE("dlc: the title update's program could not be read");
-        TakeUpdateAway();
+    if (!Whole(Store() / "u", meta) || meta.list != kUpdateList || !ReadFile(Store() / "u" / kUpdateProgram, update) ||
+        !meta.Lists(kUpdateProgram, update)) {
+        LOGE("dlc: the imported title update is damaged and is left out: import the DLC again");
         return;
     }
     std::string sha1;  // of the last one asked for, the result
     std::string error = xbe_merge::Apply(UpdateList(), xbe, update, [&](const Bytes& b) { return sha1 = app::Sha1(b); }, merged);
-    if (error.empty()) {
-        xbe = std::move(merged);
-        LOGR("dlc: the title update is merged into the game's program, sha1 %s", sha1.c_str());
+    if (!error.empty()) {
+        LOGE("dlc: %s", error.c_str());
         return;
     }
-    LOGE("dlc: %s", error.c_str());
-    // the update's data asks for its program
-    TakeUpdateAway();
+    xbe = std::move(merged);
+    g_merged = true;
+    LOGR("dlc: the title update is merged into the game's program, sha1 %s", sha1.c_str());
+}
+
+bool Merged() { return g_merged; }
+
+bool UseUpdateCopy(const fs::path& copy) {
+    g_update_copy.clear();
+    if (copy.empty() || !UpdateIsOurs() || !CopyFits(copy)) return false;
+    g_update_copy = copy;
+    return true;
+}
+
+bool Prepare() {
+    bool good = true;
+    try {
+        const bool on = On();
+        // the update's data asks for its program, and the other way round
+        if (g_merged) good = PlaceUpdate();
+        if (!g_merged || !good) TakeUpdateAway();
+        PlacePacks(on);
+        if (std::error_code ec; fs::is_directory(Store(), ec)) LOGR("dlc: %s (%s)", on ? "on" : "off", Check().Text().c_str());
+    } catch (const std::exception& e) {
+        LOGE("dlc: %s", e.what());
+        good = !g_merged;
+    }
+    if (!good) LOGE("dlc: the title update is left out, its data is not on the hard disk");
+    return good;
 }
 
 bool Start(const fs::path& source) {

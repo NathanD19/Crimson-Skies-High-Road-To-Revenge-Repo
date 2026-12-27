@@ -57,30 +57,30 @@ void Startup() {
     save_job::Defer();  // before the steps below, which may end the program
     // --import-dlc: the DLC import, no game; first, as the setup step may have more to do, and as it saves the settings,
     // where the game of --game does not belong
+    int failed = 0;
     if (dlc::Wanted()) {
-        int rc = dlc::Run();
+        failed = dlc::Run();
         const wchar_t* cmd = GetCommandLineW();
-        bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
-                    campaign_planes::Wanted();
-        if (rc || !more) std::exit(rc);
+        const bool more = store_job::Wanted() || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
+                          campaign_planes::Wanted();
+        if (!more) std::exit(failed);  // the other steps do not need the DLC
     }
     const std::string own = app::Get().game_path;
     bool named = GameArgument();
     if (store_job::Wanted()) {  // --import-store: the Xbox Store conversion, no game; the planes after it, as they need one
         int rc = store_job::Run();
-        std::exit(!rc && campaign_planes::Wanted() ? campaign_planes::Run(own) : rc);
+        if (!rc && campaign_planes::Wanted()) rc = campaign_planes::Run(own);
+        std::exit(rc || failed);
     }
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
-        int rc = campaign_planes::Run(own);
+        failed |= campaign_planes::Run(own);
         const wchar_t* cmd = GetCommandLineW();
-        if (rc || !(std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures"))) std::exit(rc);
+        if (!std::wcsstr(cmd, L"--ai-movies") && !std::wcsstr(cmd, L"--ai-textures")) std::exit(failed);
     }
-    if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
+    if (ai_movies::Wanted()) std::exit(ai_movies::Run() || failed);  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);
-    campaign_planes::PrepareUpdate();
-    dlc::Prepare();  // the DLC onto the emulated hard disk, or off it
     frame_rate::Init();
 }
 
@@ -90,11 +90,15 @@ void Loaded() {
     campaign_hooks::Loaded();
 }
 
-// the game's program before it is translated: the title update merged in with the DLC on; then the campaign planes, whose
-// files stand in for the disc's and which check that program
+// The game's program before it is translated: with the DLC on, the title update merged in, if its data is there too. The
+// campaign planes check that program and may change the update's data, so all of it is decided before anything is used
 void Program(std::vector<uint8_t>& xbe) {
+    const std::vector<uint8_t> before = xbe;
     dlc::Program(xbe);
     campaign_planes::Prepare(xbe);
+    const bool good = dlc::Prepare();
+    if (!good) xbe = before;
+    campaign_planes::Start(good);
 }
 
 // window messages: the quit box first, then the 3D keys (some are Ctrl with a key of the others), the FPS overlay's

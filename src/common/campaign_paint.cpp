@@ -222,7 +222,12 @@ Paints FindPaints(const Bytes& disc, const Bytes& made) {
             for (const Record& r : LoadPlane(archive.Read(file))) {
                 if (r.kind != Record::Texture) continue;
                 std::string name = Lower(r.name);
+                if (!name.ends_with(".tga")) continue;
                 name.resize(name.size() - 4);
+                if (name != worn && !name.ends_with("_wreck")) continue;
+                // it becomes the name of a file, and comes from a pack
+                const auto plain = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; };
+                if (!std::all_of(name.begin(), name.end(), plain)) throw std::runtime_error("a paint has a name that is not allowed: " + name);
                 if (name.ends_with("_wreck")) wrecks.push_back({name, r.data, 0});
                 if (name == worn) {
                     skin = int(out.paints.size());

@@ -41,20 +41,26 @@ editions of the Fury and Caverns; they are left out. A part of the set works too
 can be played. The European title update has the same data but another program, which the merge below does not know.
 
 ## What it checks
-- Each `contentmeta.xbx` holds a list of its files with their SHA-1s, and the SHA-1 of that list. A file that does not match is left
-  out, and a pack that misses one is named as damaged.
-- The update's program must be the known one, and so must the game's: the USA disc, the USA disc as extract-xiso writes
-  it, or the Australian Xbox Store version. After the merge the result's SHA-1 is checked too. If anything differs, the
-  game starts without the update, and the log says why.
+- Only the eight packs and the update as they were published are taken. Each `contentmeta.xbx` holds a list of its files with their
+  sizes and SHA-1s, and `dlc.cpp` knows the SHA-1 of each list, so a changed file is refused also when the list was changed with it.
+  The signature in front of the list is not compared, as every console makes its own. The known SHA-1s come from one copy of the
+  downloads. If another genuine edition turns up, the log has its list's SHA-1.
+- The files are checked at the import and again at each start with the DLC on (about 0.1 s). When the game restarts itself for a
+  mission, only their sizes are.
+- Files that are not on a known list are not unpacked, and an import stops after reading 512 MB.
+- The game's program must be a known one too: the USA disc, the USA disc as extract-xiso writes it, or the Australian Xbox Store
+  version. After the merge the result's SHA-1 is checked. If anything differs, or the update's data cannot be put on the hard disk,
+  the game starts without the update, and the log says why.
 - Nothing that comes with the files is run. File names from a zip are used only when they are plain names.
 
 ## Where things go
-- `dlc\installed\`: the imported files. This is the only place the import writes to.
+- `dlc\installed\`: the imported files. This is the only place the import writes to. A pack that is there is replaced only when the new
+  copy is complete.
 - `hdd\E\TDATA\4d530021\$C\<pack>` and `$u`: where the game looks for them, as on the console's hard disk. At each start with the DLC on
   they are put there (as a second name of the same file, or a copy if the drive cannot do that); with it off they are taken away.
-  Files that a player put there by hand stay when the DLC is off; when it is on, the imported ones take their place.
-- `hdd\dlc-update.txt`: the SHA-1 of the update's `contentmeta.xbx` that was put there, so that it can be taken away again, also after
-  the `dlc` folder was deleted. `hdd\dlc-packs.txt` is the same for the packs.
+  A pack or update that a player put there by hand is never replaced or removed; the game uses it as it is.
+- `hdd\dlc-packs.txt` and `hdd\dlc-update.txt`: what the port put there (the SHA-1 of each `contentmeta.xbx`), so that it can be taken
+  away again, also after the `dlc` folder was deleted.
 - Saves, the disc image and the game's files are not touched.
 
 ## Formats
@@ -79,7 +85,7 @@ programs function by function. CMake puts the list in the executable. `config/ga
 DLC there is no such section, and the recompiler gives the same code as before.
 
 The update also brings data, `autoupdate.zip`, whose files win over the disc's, `ca/res/game.db` with a new campaign's start values among
-them. A part of the port that changes such a file for the player sets `dlc::g_update_copy` to a folder with its own `autoupdate.zip` and
+them. A part of the port that changes such a file for the player calls `dlc::UseUpdateCopy` with a folder that has its own `autoupdate.zip` and
 `contentmeta.xbx` (listed and signed again) before `dlc::Prepare()`. Its `done.txt` has three lines, each a name and a SHA-1:
 `update` (the imported `contentmeta.xbx`), `contentmeta.xbx` and `autoupdate.zip` (the copy's). If the copy is missing or anything in
 it does not match, the imported update is used and the log says so. The imported files are never changed.
@@ -92,6 +98,8 @@ instructions where it has them: the game checks the three map packs, 25 MB each,
   files): the three supported programs give the expected SHA-1s; changed or cut-short files and damaged lists are refused.
 - Import, by hand: a folder and a `.zip` of the whole set, a zip cut short, a pack with 5,000 bytes overwritten, two packs without the title
   update, a folder without DLC.
+- Import and hard disk, by a test program: a changed plane with a list to match, the European update, an import that cannot be finished,
+  files deleted, cut short or changed after the import, packs and an update put there by hand, the update's data missing or not writable.
 - In the game, on Windows 11 with a GeForce RTX 5090, with the files of the USA disc (the extract-xiso one):
   - next to 1.28.0 without the DLC, on short flights: the money, tokens, ammo and boost cheats, F5 to F10, 21:9 at 120 fps, 4:3 at 30 fps and
     side by side 3D at 240 fps. No difference seen. The health cheat switches on at the start of a flight, as without the DLC.
@@ -106,7 +114,7 @@ instructions where it has them: the game checks the three map packs, 25 MB each,
   Plateau with the Fury and Vampire.
 - Without the title update: the three maps are listed in Split Screen (with the text of another map below them), and Lost Plateau flies.
 - The campaign with the DLC on: the hangar with an older save, and the start of a new campaign's first mission.
-- `g_update_copy`, with a test build that stops before the game: the copy put in place, built again, switched off, deleted, unfinished,
+- `UseUpdateCopy`, with a test build that stops before the game: the copy put in place, built again, switched off, deleted, unfinished,
   changed afterwards, wrongly signed and made from another update; and the `dlc` folder deleted by hand.
 - Not tested: VR, the other 3D modes, the cheat for all planes, the launcher's file dialog, starting the game from RecompLauncher and installing it
   from its catalog, two PCs over a network, a game between players with and without the DLC, Xbox Live replacements, and a match with the

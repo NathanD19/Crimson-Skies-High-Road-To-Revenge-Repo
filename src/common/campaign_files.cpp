@@ -47,9 +47,11 @@ std::map<std::string, Bytes> Unzip(const Bytes& zip) {
     r.open = mz_zip_reader_init_mem(&r.z, zip.data(), zip.size(), 0);
     if (!r.open) Damaged("a pack's archive");
     std::map<std::string, Bytes> out;
+    uint64_t left = 256u << 20;  // a plane's pack is 3 MB
     for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&r.z); i++) {
         mz_zip_archive_file_stat s;
-        if (!mz_zip_reader_file_stat(&r.z, i, &s) || s.m_uncomp_size > (64u << 20)) Damaged("a pack's archive");
+        if (!mz_zip_reader_file_stat(&r.z, i, &s) || s.m_uncomp_size > (64u << 20) || s.m_uncomp_size > left) Damaged("a pack's archive");
+        left -= s.m_uncomp_size;
         if (s.m_is_directory) continue;
         Bytes b(size_t(s.m_uncomp_size));
         if (!mz_zip_reader_extract_to_mem(&r.z, i, b.data(), b.size(), 0)) Damaged("a pack's archive");

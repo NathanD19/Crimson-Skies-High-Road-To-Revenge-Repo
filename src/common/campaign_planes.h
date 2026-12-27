@@ -32,9 +32,10 @@ bool MakePaint(const std::function<bool(const std::filesystem::path&, const std:
 // which of the four planes are not imported or damaged, for the player; empty with all four
 std::string Lacks();
 
-// before dlc::Prepare: with the DLC on too, the title update's data with the planes in it, for the emulated hard disk
-void PrepareUpdate();
-// once the disc is open and its program read, the title update merged in if it is on: the files made and put in place
+// Once the disc is open and its program read, the title update merged in if it is on, in this order around dlc::Prepare:
+// whether the planes can be used, the files made, and with the title update a copy of its data with the planes in it
 void Prepare(const std::vector<uint8_t>& xbe);
+// the planes put in use, or left out. False: the title update's data could not be put in place, so neither is used
+void Start(bool update_good);
 
 }  // namespace campaign_planes
