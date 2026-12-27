@@ -143,7 +143,10 @@ What is still different from a version without the mod:
 - The scenes of landing and taking off, without the game: all that are borrowed are in each of the 20 levels of both editions, with a camera that
   ends with the scene; the translated code has the calls at the right instructions, for the USA disc, the Store version and with the title update;
   the calls themselves, with made-up memory.
+- With the Store version and version 1.28.0, title update on: the hangar, and a mission in the Vampire with its special weapon fired.
+- RecompLauncher 0.95.0-beta.2 with a local build: the option is off by default, the tick at setup makes the files and switches it on, alone or together
+  with the downloadable content's, and the game's settings page switches it off.
 - With the earlier mod, whose tables these are, a player flew all four planes, bought the upgrades, fired and crashed.
-- Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the scenes of landing and taking off with the
-  Store version, or with the Fury and the Firebrand at a service station, VR with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
-  build (the hooks are meant to compile there and do nothing).
+- Not tested: a whole campaign from start to end, a mission with the Store version in the Firebrand or the Hellhound, the scenes of landing and taking off with the
+  Store version, or with the Fury and the Firebrand at a service station, VR with these planes, the other languages, other graphics cards, starting the game from
+  RecompLauncher, and a Linux build (the hooks are meant to compile there and do nothing).
