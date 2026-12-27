@@ -70,7 +70,7 @@ strip --strip-unneeded "$STAGE/crimsonskies" "$STAGE/xbe_recomp"
 cp "$R/recipe.txt" "$STAGE/recipe/"
 for o in $(grep '^obj ' "$R/recipe.txt" | cut -d' ' -f2); do   # exactly the objects the recipe names
     [ -f "$R/$o" ] && [ ! -L "$R/$o" ] || { echo "recipe object $o is not a regular file" >&2; exit 1; }
-    case "$o" in objs/[0-9][0-9][0-9]-*.cpp.o) ;; *) echo "unexpected recipe object name $o" >&2; exit 1;; esac
+    case "$o" in objs/[0-9][0-9][0-9]-*.cpp.o|objs/[0-9][0-9][0-9]-miniz.c.o) ;; *) echo "unexpected recipe object name $o" >&2; exit 1;; esac
     cp "$R/$o" "$STAGE/recipe/$o"
 done
 cp "$R/libs/libSDL3.a" "$STAGE/recipe/libs/"
@@ -105,7 +105,7 @@ fail=0
 odd=$(find "$STAGE" ! -type f ! -type d || true)
 [ -z "$odd" ] || { echo "CONTENT-CHECK: not a regular file or folder:"; echo "$odd"; fail=1; }
 # 2. every file must match the allowlist; anything else (a .bin, an .xbe, a generated header, a stray archive) fails
-allowed='^\./(crimsonskies|xbe_recomp|LICENSE|THIRD_PARTY_NOTICES\.txt|README-linux\.txt|recomplauncher\.json|licenses/[a-z0-9.+-]+\.txt|recipe/recipe\.txt|recipe/objs/[0-9]{3}-[A-Za-z0-9_.+-]+\.cpp\.o|recipe/libs/libSDL3\.a|recipe/config/game\.toml|recipe/runtime/cpu/(x86_context|x86_ops)\.h|recipe/runtime/cpu/freestanding/(cmath|cstdint|cstring|limits|type_traits)|recipe/xdk/[0-9]+/(layout|signatures)\.toml)$'
+allowed='^\./(crimsonskies|xbe_recomp|LICENSE|THIRD_PARTY_NOTICES\.txt|README-linux\.txt|recomplauncher\.json|licenses/[a-z0-9.+-]+\.txt|recipe/recipe\.txt|recipe/objs/[0-9]{3}-[A-Za-z0-9_.+-]+\.cpp\.o|recipe/objs/[0-9]{3}-miniz\.c\.o|recipe/libs/libSDL3\.a|recipe/config/game\.toml|recipe/runtime/cpu/(x86_context|x86_ops)\.h|recipe/runtime/cpu/freestanding/(cmath|cstdint|cstring|limits|type_traits)|recipe/xdk/[0-9]+/(layout|signatures)\.toml)$'
 stray=$(cd "$STAGE" && find . -type f | grep -vE "$allowed" || true)
 [ -z "$stray" ] || { echo "CONTENT-CHECK: files outside the allowlist:"; echo "$stray"; fail=1; }
 # 2b. licenses/ holds exactly the files copied above
