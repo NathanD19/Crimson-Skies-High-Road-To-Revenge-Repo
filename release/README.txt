@@ -23,6 +23,9 @@ First run
      row instead: it finds the install and converts it once into assets\CrimsonSkies.iso (4.4 GB, a few minutes). It
      reads the install only; nothing is changed there. US and Australian Store copies work. Command line: CrimsonSkies.exe --import-store
   3. Pick your settings, then START GAME.
+     Bringing a save (experimental): the "Import a save" row copies a save from the Xbox Store version on this PC,
+     or from a save folder you pick (xemu, or copied off an Xbox). The original is not changed. It is imported when
+     the game starts, and your player is then in Select a Player.
   4. The very first start translates the game's code for your PC, behind a progress window. It takes a few
      minutes (about 1 on an 8-core CPU), and only happens once (if you close it, the next start carries on).
      After that the game starts in a few seconds.
@@ -200,6 +203,7 @@ Command-line options
   --no-launcher   start the game directly this once
   --launcher      show the launcher even when it is turned off
   --no-update-check  no update check this time
+  --import-save [folder]  import a save (see "Bringing a save" above)
   --ai-movies     make the AI cutscenes (see above), then exit
   --ai-textures   make the AI textures (see above), then exit
 

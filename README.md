@@ -31,7 +31,7 @@ menu's **Demos** (Microsoft's demo launcher, `cdx.xbe`) is not translated; picki
 
 ## Playing
 
-**Experimental Android and Linux downloads** are on the [1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1) next to the Windows one;
+**Experimental Android and Linux downloads** are on the [1.28.0 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.28.0) next to the Windows one;
 see [Android](#android-experimental) and [Steam Deck and Linux](#steam-deck-and-linux). On Windows:
 
 1. Download the latest `-win64.zip` from [Releases](../../releases) and unzip it anywhere. It is portable.
@@ -42,6 +42,10 @@ see [Android](#android-experimental) and [Steam Deck and Linux](#steam-deck-and-
    version** row: it converts that install into `assets\CrimsonSkies.iso` once (4.4 GB, a few minutes, nothing else is
    touched). The US and Australian Store copies are known to work. See [docs/store-import.md](docs/store-import.md).
 3. Pick your settings and press **START GAME**.
+   **Bringing a save (experimental):** the launcher's **Import a save** row copies a save from the Xbox Store version on
+   this PC, or from a save folder you pick (xemu, or copied off an Xbox), and signs the copy so this port accepts it.
+   The original is not changed. A real Store save is confirmed to work; xemu and Xbox saves are untested. See
+   [docs/xbox-saves.md](docs/xbox-saves.md).
 4. The first start translates the game's code for your PC behind a progress window (a few minutes, about 1
    on an 8-core CPU; once). Later starts take a few seconds.
 
@@ -58,7 +62,7 @@ Needs Windows 10 or 11, 64-bit, and a Direct3D 12 GPU. The player guide is [rele
 ### Steam Deck and Linux
 
 **Linux PC, testers wanted:** there is an experimental native Linux build (version 1.27.0), on the
-[1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1). It has had little testing: controllers, audible sound, saving and finishing a
+[1.28.0 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.28.0). It has had little testing: controllers, audible sound, saving and finishing a
 mission are untested. You need clang 16 or newer and a Vulkan driver; the
 [Linux test release notes](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.0-linux-test5) give the setup, the keys and an antivirus warning
 (one scanner of 65 flags one program in it). It does not support the Steam Deck or SteamOS yet.
@@ -83,7 +87,7 @@ The cheats also work in the Linux build and the macOS source build (`--cheat_amm
 
 ### Android (experimental)
 
-`CrimsonSkies-Android-arm64.apk` (version 1.26.0) is on the [1.27.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.1). The app contains no
+`CrimsonSkies-Android-arm64.apk` (version 1.26.0) is on the [1.28.0 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.28.0). The app contains no
 game data: on first start the phone builds the game from your own disc image.
 
 1. You need a 64-bit ARM phone with Android 11 or newer and Vulkan 1.1, your own USA disc image (`.iso`), about 4.5 GB
@@ -179,7 +183,7 @@ texture filtering, texture packs, video upscaling, vsync, frame rate, FPS counte
 | `check_updates` | the launcher asks GitHub for the latest release when it opens and offers a newer one in a popup (on by default); **Update now** downloads the win64 zip, checks its SHA-256 against the one GitHub lists, moves the new files over the old ones and restarts. Settings, saves and the game are not in the zip, so they stay. |
 
 Command line: `--no-launcher` skips the launcher once, `--launcher` shows it even when it is turned off,
-`--no-update-check` skips the update check once, `--ai-movies` and `--ai-textures` make the AI cutscenes or textures
+`--no-update-check` skips the update check once, `--import-save [folder]` imports a save (see above), `--ai-movies` and `--ai-textures` make the AI cutscenes or textures
 without a window (progress lines on stdout) and exit, `--prepare` is RecompLauncher's setup step (what its ticks add
 with `--ai-movies` / `--ai-textures`, else nothing). The version is `project(VERSION)` in `CMakeLists.txt`;
 `tools/make_release.ps1` packs that version.
@@ -237,6 +241,8 @@ sources. Tools in `tools/`: `extract_xiso.py` (disc images), `xbe_info.py` (exec
 - [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang et al. (BSD-3-Clause models; the ncnn
   Vulkan program is MIT, on Tencent's ncnn, BSD-3-Clause) and [FFmpeg](https://ffmpeg.org) (Gyan Doshi's Windows
   build), which make the AI cutscenes and textures on the player's PC; neither is shipped with the release.
+- NathanD19, for the Xbox save research, the Store save file list and testing the save import with a real Store save
+  (issue #18), and the Australian Store copy (issue #24).
 - Built by Claude (Anthropic) with Claude Code, directed and play-tested by nacholuver1.
 
 Full notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

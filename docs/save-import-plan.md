@@ -29,3 +29,7 @@ The automatic tests write the Store layout from the same reading as the reader, 
 Assumed: the binary layout above; blobs are the raw save files, one container per save; the container name holds
 `4d530021\<id>`; the package folder is `Xbox360BackwardCompatibil.*CrimsonSkies*`. The log lists names, sizes and first
 bytes so one tester's log settles them. Cheapest check first: a names-and-sizes listing of a real `wgs` folder.
+
+## Result
+
+2026-12-26: NathanD19 imported a real Xbox Store save (Australian copy) with v1.27.1-save-test2 (issue #18). Released in 1.28.0.
