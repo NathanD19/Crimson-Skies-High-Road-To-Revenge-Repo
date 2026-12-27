@@ -34,6 +34,7 @@ namespace fs = std::filesystem;
 namespace dlc {
 
 bool g_on = false;
+fs::path g_update_copy;
 
 namespace {
 
@@ -43,6 +44,7 @@ constexpr uint32_t kTitle = 0x4D530021;
 constexpr char kMeta[] = "contentmeta.xbx";
 constexpr char kUpdateData[] = "autoupdate.zip";
 constexpr char kUpdateProgram[] = "default.xbe";
+constexpr char kCopyDone[] = "done.txt";  // in g_update_copy
 constexpr size_t kMaxFile = 64u << 20;   // the biggest pack file is 25 MB
 constexpr size_t kMaxFiles = 50000;      // in the folder or zip the player picks
 constexpr int kMaxDepth = 8;
@@ -159,6 +161,15 @@ struct Meta {
         std::memcpy(b.data(), sig, sizeof sig);
     }
 };
+
+// signed as Sign does it
+bool Signed(const fs::path& path) {
+    Meta m;
+    if (!ReadFile(path, m.b) || !m.Parse()) return false;
+    Bytes before = m.b;
+    m.Sign();
+    return m.b == before;
+}
 
 // ---- where the player's copy comes from: a folder or a zip, both seen as folders of files
 
@@ -291,7 +302,7 @@ void Place(const fs::path& from, const fs::path& to) {
     std::vector<fs::path> names;
     for (auto& e : fs::directory_iterator(from, ec)) {
         std::string name = Lower(Utf8(e.path().filename()));
-        if (name == kMeta || name.ends_with(".tmp") || name.ends_with(".xbe")) continue;
+        if (name == kMeta || name == kCopyDone || name.ends_with(".tmp") || name.ends_with(".xbe")) continue;
         names.push_back(e.path().filename());
     }
     names.push_back(kMeta);  // last: the game skips a pack without it
@@ -320,10 +331,25 @@ std::string FileSha1(const fs::path& path) {
     return ReadFile(path, b) ? app::Sha1(b) : std::string();
 }
 
-// ---- the title update's data on the hard disk. The player may delete the dlc folder, so the contentmeta.xbx put there is
-// noted by its SHA-1
+// ---- the title update's data on the hard disk: as imported, or g_update_copy. The copy may be built again while an older
+// one is on the hard disk, and the player may delete the dlc folder, so the contentmeta.xbx put there is noted by its SHA-1
 
 fs::path UpdateNote() { return HddFolder() / "dlc-update.txt"; }
+
+// done.txt, three lines: the imported contentmeta.xbx the copy was made from, and the copy's two files
+bool CopyFits(const fs::path& copy) {
+    if (copy.empty()) return false;
+    Bytes done;
+    if (!ReadFile(copy / kCopyDone, done)) {
+        LOGR("dlc: no finished copy of the title update's data in %s, the imported one is used", Utf8(copy).c_str());
+        return false;
+    }
+    std::string want = "update " + FileSha1(Store() / "u" / kMeta) + "\n" + kMeta + " " + FileSha1(copy / kMeta) + "\n" +
+                       kUpdateData + " " + FileSha1(copy / kUpdateData) + "\n";
+    if (std::string(done.begin(), done.end()) == want && Signed(copy / kMeta)) return true;
+    LOGR("dlc: the copy of the title update's data in %s does not match, the imported one is used", Utf8(copy).c_str());
+    return false;
+}
 
 // ours to remove or replace: as imported, or what the note says was put there
 bool UpdateIsOurs() {
@@ -346,7 +372,7 @@ void TakeUpdateAway() {
 }
 
 void PlaceUpdate() {
-    const fs::path from = Store() / "u", to = HardDisk() / "$u";
+    const fs::path from = CopyFits(g_update_copy) ? g_update_copy : Store() / "u", to = HardDisk() / "$u";
     std::string sha1 = FileSha1(from / kMeta);
     if (sha1 != FileSha1(to / kMeta) && UpdateIsOurs()) TakeUpdateAway();
     // before the files: a run stopped in between leaves nothing that is not known as ours
@@ -354,6 +380,7 @@ void PlaceUpdate() {
     fs::create_directories(HddFolder(), ec);
     WriteFile(UpdateNote(), Bytes(sha1.begin(), sha1.end()));
     Place(from, to);
+    LOGR("dlc: the title update's data is %s", from == g_update_copy ? "the changed copy" : "as imported");
 }
 
 // a whole argument, not a piece of a path; its value after '='

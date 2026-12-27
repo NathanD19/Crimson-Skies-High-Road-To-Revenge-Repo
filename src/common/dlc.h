@@ -38,6 +38,11 @@ Result Import(const std::filesystem::path& source);
 bool Wanted();  // --import-dlc on the command line
 int Run();      // the process exit code
 
+// another part of the port may bring its own copy of the title update's data (autoupdate.zip and contentmeta.xbx), as the
+// update's files win over the disc's. Set before Prepare(): the folder, or empty for the update as imported. Its done.txt
+// ties the copy to the imported update; when that does not match, the imported one is used.
+extern std::filesystem::path g_update_copy;
+
 void Prepare();                           // at a start, after the launcher: the packs onto the hard disk, or off it
 void Program(std::vector<uint8_t>& xbe);  // the game's program before it is translated: the update merged in
 
