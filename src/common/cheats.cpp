@@ -218,7 +218,10 @@ static uint32_t g_cap_reader[3][kReaders];
 static int g_cap_next[3];
 static bool g_capped = false;  // any of them is set
 
-static bool Manager(uint32_t caller) { return caller >= 0x43000 && caller < 0x45000; }
+// (with the title update merged in, its versions of that code are at 0x34E090)
+static bool Manager(uint32_t caller) {
+    return (caller >= 0x43000 && caller < 0x45000) || (caller >= 0x34E090 && caller < 0x34E780);
+}
 
 // the variable a money or tokens cheat stands in for: 1 money, 2 tokens, 0 neither
 static int MoneyVar(const uint8_t* s) {

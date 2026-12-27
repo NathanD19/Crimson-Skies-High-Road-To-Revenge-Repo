@@ -245,7 +245,7 @@ Found ReadDownload(const std::vector<Entry>& folder, Download& d) {
     if (meta == folder.end() || !meta->read(d.meta.b) || !d.meta.Parse()) return Found::Nothing;
     for (const Entry& e : folder) {
         Bytes b;
-        if (e.name == kMeta || !PlainName(e.name) || !e.read(b) || !d.meta.Lists(e.name, b)) continue;
+        if (!d.meta.files.count(e.name) || !PlainName(e.name) || !e.read(b) || !d.meta.Lists(e.name, b)) continue;
         d.files[e.name] = std::move(b);
     }
     return d.files.size() == d.meta.files.size() ? Found::Whole : Found::Damaged;
@@ -312,18 +312,28 @@ bool SameFile(const fs::path& a, const fs::path& b) {
     return ReadFile(a, x) && ReadFile(b, y) && x == y;
 }
 
+// is the file there still the stored one: a second name of it, or a copy with its size and time
+bool Placed(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    if (fs::equivalent(from, to, ec) && !ec) return true;
+    const uintmax_t size = fs::file_size(to, ec);
+    return !ec && size == fs::file_size(from, ec) && fs::last_write_time(to, ec) == fs::last_write_time(from, ec) && !ec;
+}
+
 // each file as a second name of the stored one where the drive can do that, else a copy; the program is not for the game
 void Place(const fs::path& from, const fs::path& to) {
     std::error_code ec;
-    if (SameFile(from / kMeta, to / kMeta)) return;
-    fs::create_directories(to, ec);
-    fs::remove(to / kMeta, ec);
     std::vector<fs::path> names;
     for (auto& e : fs::directory_iterator(from, ec)) {
         std::string name = Lower(Utf8(e.path().filename()));
         if (name == kMeta || name == kCopyDone || name.ends_with(".tmp") || name.ends_with(".xbe")) continue;
         names.push_back(e.path().filename());
     }
+    if (SameFile(from / kMeta, to / kMeta) &&
+        std::all_of(names.begin(), names.end(), [&](const fs::path& name) { return Placed(from / name, to / name); }))
+        return;
+    fs::create_directories(to, ec);
+    fs::remove(to / kMeta, ec);
     names.push_back(kMeta);  // last: the game skips a pack without it
     for (const fs::path& name : names) {
         std::error_code failed;
@@ -509,15 +519,14 @@ Result Import(const fs::path& given) {
         const Pack* pack = nullptr;
         for (const Pack& p : kPacks)
             if (p.id == d.meta.id) pack = &p;
-        auto program = d.files.find(kUpdateProgram);
-        bool is_update = !pack && program != d.files.end() && d.files.count(kUpdateData);
+        const bool is_update = !pack && d.meta.files.count(kUpdateProgram) && d.meta.files.count(kUpdateData);
         if (!pack && !is_update) continue;
         LOGR("dlc: %s in %s: %s", pack ? pack->name : "title update", dir.c_str(), found == Found::Whole ? "whole" : "damaged");
         if (found == Found::Damaged) {
             damaged += (damaged.empty() ? "" : ", ") + std::string(pack ? pack->name : "the title update");
             continue;
         }
-        if (is_update && app::Sha1(program->second) != update_sha1) {
+        if (is_update && app::Sha1(d.files[kUpdateProgram]) != update_sha1) {
             other_update = true;  // the PAL one: the same data with a program made for the European disc
             continue;
         }
