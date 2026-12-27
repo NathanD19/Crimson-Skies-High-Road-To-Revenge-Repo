@@ -483,7 +483,7 @@ const char* Note(int row) {
             return "Enter: pick your copy of the DLC, a .zip or any contentmeta.xbx in its folder. Your files are not changed.";
         case kDlcOn:
             if (!Dlc().Any()) return "Import your copy of the DLC first: the row above.";
-            return "New planes, Chicken Pox and Gun Heist are under System Link. The next start prepares the game's code again (about a minute).";
+            return "Maps: Split Screen and System Link. Planes and modes: System Link. A change prepares the game's code again (about a minute).";
         case kUpdate: {
             static std::string note;  // the returned pointer outlives this frame's call
             switch (updater::GetState()) {
