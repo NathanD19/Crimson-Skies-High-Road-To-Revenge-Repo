@@ -233,7 +233,9 @@ sources. Tools in `tools/`: `extract_xiso.py` (disc images), `xbe_info.py` (exec
 
 - [Xbox XBE Recomp](https://github.com/TGP482/XboxXBERecomp) by TGP482, the recompiler and runtime, with fixes from
   its open pull requests by maxscipio (XDK 5659 signatures, read from this game), paulohenriquesn and
-  yacineolivier-maker.
+  yacineolivier-maker; Joshhhuaaa wrote parts of it too.
+- [open-conche](https://github.com/open-conche), for the macOS port, the Linux version's Vulkan default, keyboard
+  flying and cheats, display fixes there, and a cheat purchase fix.
 - toiletduk, who asked for VR (issue #23); the OpenXR headset output uses the Khronos OpenXR headers and loader
   (Apache-2.0).
 - victoria4dx, who wrote the stereoscopic 3D mode (experimental, off by default; side by side, over under and
@@ -251,7 +253,13 @@ sources. Tools in `tools/`: `extract_xiso.py` (disc images), `xbe_info.py` (exec
   build), which make the AI cutscenes and textures on the player's PC; neither is shipped with the release.
 - NathanD19, for the Xbox save research, the Store save file list and testing the save import with a real Store save
 - NathanD19, for the downloadable content support and the campaign planes mod
-  (issue #18), and the Australian Store copy (issue #24).
+  (issue #27), and the Australian Store copy (issue #24).
+- Players whose reports and requests are in the game now: Savmass (picking the game file), GrummelFritz (language
+  choice, draw distance), kolomeets80 (ultrawide), speerk25 (trigger vibration), GemBro (the repeated version
+  warning), leonkyo2-png (the boost graphics glitch), PlayingKarrde (widescreen HUD, texture packs), MikerMoo (the
+  stray target bracket), SVMungMan (how to quit), neurocontrarian (`.recomp.json`), envyeleven22 (flight sticks),
+  littleprincess-git (System Link), TheACR2024 (Xbox saves), cmathew (downloadable content) and Plenty_Group6674 on
+  Reddit (one-key maneuvers). Thank you to everyone else who reported a bug, too.
 - Built by Claude (Anthropic) with Claude Code, directed and play-tested by nacholuver1.
 
 Full notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
