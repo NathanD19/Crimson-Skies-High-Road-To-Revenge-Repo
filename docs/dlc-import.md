@@ -80,20 +80,28 @@ DLC there is no such section, and the recompiler gives the same code as before.
 The update also brings data, `autoupdate.zip`, whose files win over the disc's, `ca/res/game.db` with a new campaign's start values among
 them.
 
-The sdk's part is one hook, `GameInfo::program`, called with the xbe before it is translated.
+The sdk's part is one hook, `GameInfo::program`, called with the xbe before it is translated, and a SHA-1 that uses the processor's own
+instructions where it has them: the game checks the three map packs, 25 MB each, every time it starts.
 
 ## Tests
 - `tools\test_xbe_merge.ps1` builds `work\test_xbe_merge.exe <title_update.txt> <update default.xbe> <disc default.xbe>...` (needs the player's
   files): the three supported programs give the expected SHA-1s; changed or cut-short files and damaged lists are refused.
 - Import, by hand: a folder and a `.zip` of the whole set, a zip cut short, a pack with 5,000 bytes overwritten, two packs without the title
   update, a folder without DLC.
-- In the game, on Windows 11 with a GeForce RTX 5090, with the files of the USA disc (the extract-xiso one) and this build: a whole Chicken Pox match on
-  Badlands with the Firebrand and Hellhound (System Link, two local players); Caverns in Split Screen. With an earlier build of the same
-  merged program: a whole Gun Heist match on Lost Plateau with the Fury and Vampire. With the DLC off again, the modes, maps and planes
-  looked at were the disc's.
-- With the Australian Xbox Store version's files: the port's own build of the merged program, and a whole Chicken Pox match on Lost
+- In the game, on Windows 11 with a GeForce RTX 5090, with the files of the USA disc (the extract-xiso one):
+  - next to 1.28.0 without the DLC, on short flights: the money, tokens, ammo and boost cheats, F5 to F10, 21:9 at 120 fps, 4:3 at 30 fps and
+    side by side 3D at 240 fps. No difference seen. The health cheat switches on at the start of a flight, as without the DLC.
+  - loading, the time from a restart to the first 3D scene, the middle one of 8: 0.98 s with the DLC, 0.90 s without.
+  - a campaign begun with the DLC on goes on with it off; the save file did not change.
+  - with a build on 1.27.1: a whole Chicken Pox match on Badlands with the Firebrand and Hellhound (System Link, two local players), a whole Gun
+    Heist match on Lost Plateau with the Fury and Vampire, Caverns in Split Screen. With the DLC off again, the modes, maps and planes looked
+    at were the disc's.
+- RecompLauncher 0.95.0-beta.2 with a local build: the option is off by default, the setup step imports the `.zip` and switches it on, and
+  the game's settings page switches it off.
+- With the Australian Xbox Store version's files, on 1.27.1: the port's own build of the merged program, and a whole Chicken Pox match on Lost
   Plateau with the Fury and Vampire.
 - Without the title update: the three maps are listed in Split Screen (with the text of another map below them), and Lost Plateau flies.
-- The campaign with the DLC on and this build: the hangar with an older save, and the start of a new campaign's first mission.
-- Not tested: the launcher's file dialog, two PCs over a network, a game between players with and without the DLC, Xbox Live
-  replacements, and a match with the untouched USA disc program (its merge is only checked by SHA-1).
+- The campaign with the DLC on: the hangar with an older save, and the start of a new campaign's first mission.
+- Not tested: VR, the other 3D modes, the cheat for all planes, the launcher's file dialog, starting the game from RecompLauncher and installing it
+  from its catalog, two PCs over a network, a game between players with and without the DLC, Xbox Live replacements, and a match with the
+  untouched USA disc program (its merge is only checked by SHA-1).
