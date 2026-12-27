@@ -274,7 +274,16 @@ Line MainLine(const uint8_t px[16][4], const bool clear[16]) {
         for (size_t a = 0; a < 3; a++)
             for (size_t b = 0; b < 3; b++) next[a] += spread[a][b] * axis[b];
         double size = std::sqrt(next[0] * next[0] + next[1] * next[1] + next[2] * next[2]);
-        if (size < 1e-9) break;
+        if (size < 1e-9) {
+            // grey can lie across the main direction, as between pure red and pure green: then from the colour that varies most
+            size_t k = 0;
+            for (size_t c = 1; c < 3; c++)
+                if (spread[c][c] > spread[k][k]) k = c;
+            if (turn || spread[k][k] < 1e-9) break;
+            axis = {};
+            axis[k] = 1;
+            continue;
+        }
         for (double& v : next) v /= size;
         axis = next;
     }

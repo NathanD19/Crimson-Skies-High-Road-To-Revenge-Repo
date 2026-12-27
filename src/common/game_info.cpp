@@ -60,23 +60,25 @@ void Startup() {
     int failed = 0;
     if (dlc::Wanted()) {
         failed = dlc::Run();
-        const wchar_t* cmd = GetCommandLineW();
-        const bool more = store_job::Wanted() || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
+        const bool more = store_job::Wanted() || dlc::HasArgument(L"--ai-movies") || dlc::HasArgument(L"--ai-textures") ||
                           campaign_planes::Wanted();
         if (!more) std::exit(failed);  // the other steps do not need the DLC
     }
     const std::string own = app::Get().game_path;
     bool named = GameArgument();
     if (store_job::Wanted()) {  // --import-store: the Xbox Store conversion, no game; the planes after it, as they need one
-        int rc = store_job::Run();
-        if (!rc && campaign_planes::Wanted()) rc = campaign_planes::Run(own);
+        std::string image;
+        int rc = store_job::Run(image);
+        if (!rc && campaign_planes::Wanted()) {
+            if (!image.empty()) app::Get().game_path = image;  // --game may name the Store package
+            rc = campaign_planes::Run(own);
+        }
         std::exit(rc || failed);
     }
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
         failed |= campaign_planes::Run(own);
-        const wchar_t* cmd = GetCommandLineW();
-        if (!std::wcsstr(cmd, L"--ai-movies") && !std::wcsstr(cmd, L"--ai-textures")) std::exit(failed);
+        if (!dlc::HasArgument(L"--ai-movies") && !dlc::HasArgument(L"--ai-textures")) std::exit(failed);
     }
     if (ai_movies::Wanted()) std::exit(ai_movies::Run() || failed);  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files

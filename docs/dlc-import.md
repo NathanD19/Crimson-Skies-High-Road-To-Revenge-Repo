@@ -47,7 +47,8 @@ can be played. The European title update has the same data but another program, 
   downloads. If another genuine edition turns up, the log has its list's SHA-1.
 - The files are checked at the import and again at each start with the DLC on (about 0.1 s). When the game restarts itself for a
   mission, only their sizes are.
-- Files that are not on a known list are not unpacked, and an import stops after reading 512 MB.
+- Files that are not on a known list are not unpacked. An import takes no `.zip` over 512 MB and stops after reading that much. Only one
+  runs at a time, also when the game is open twice.
 - The game's program must be a known one too: the USA disc, the USA disc as extract-xiso writes it, or the Australian Xbox Store
   version. After the merge the result's SHA-1 is checked. If anything differs, or the update's data cannot be put on the hard disk,
   the game starts without the update, and the log says why.

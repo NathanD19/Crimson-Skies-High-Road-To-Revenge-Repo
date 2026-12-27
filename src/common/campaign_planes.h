@@ -20,6 +20,7 @@
 namespace campaign_planes {
 
 extern bool g_on;  // settings.toml campaign_planes
+bool On();          // for this run, with the command line's say
 
 bool Wanted();  // --prepare with --campaign-planes on the command line
 int Run(const std::string& game);  // the process exit code; game: the settings' game_path, which --game does not change
