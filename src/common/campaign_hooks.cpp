@@ -17,6 +17,7 @@
 #include <mutex>
 #include <numbers>
 
+#include "cheats.h"
 #include "core/log.h"
 #include "cpu/x86_context.h"
 #include "file_tools.h"
@@ -122,7 +123,7 @@ bool GetVar(X86Context& ctx, uint8_t* base) {
     uint32_t caller, name;
     std::memcpy(&caller, base + ctx.esp, 4);
     std::memcpy(&name, base + ctx.esp + 4, 4);
-    if (!name || !ctx.eax || (caller >= 0x43000 && caller < 0x45000)) return false;  // the variables' own code: the real name
+    if (!name || !ctx.eax || cheats::Manager(caller)) return false;
     if (!Is(base + name, "g_Player0Plane") && !Is(base + name, "g_LC_GauntletPlane")) return false;
     for (size_t i = 0; i < std::size(kEntries); i++) {
         if (g_planes >> i & 1) continue;

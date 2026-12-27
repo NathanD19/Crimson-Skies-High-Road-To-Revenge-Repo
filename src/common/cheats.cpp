@@ -219,7 +219,7 @@ static int g_cap_next[3];
 static bool g_capped = false;  // any of them is set
 
 // (with the title update merged in, its versions of that code are at 0x34E090)
-static bool Manager(uint32_t caller) {
+bool cheats::Manager(uint32_t caller) {
     return (caller >= 0x43000 && caller < 0x45000) || (caller >= 0x34E090 && caller < 0x34E780);
 }
 
@@ -239,7 +239,7 @@ void Cheats_GetVar(X86Context& ctx, uint8_t* base) {
     uint32_t name = Read32(base, ctx.esp + 4);
     if (!name) return;
     const uint8_t* s = base + name;
-    if (int m = MoneyVar(s); m && !Manager(caller)) {
+    if (int m = MoneyVar(s); m && !cheats::Manager(caller)) {
         if (!MoneyOn(m)) {  // the real amount again: what is written from here on comes from it
             std::fill_n(g_cap_reader[m], kReaders, 0u);
             const uint32_t* other = g_cap_reader[3 - m];

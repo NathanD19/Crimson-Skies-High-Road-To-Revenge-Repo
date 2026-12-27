@@ -315,11 +315,14 @@ AiState Ai() {
             status.made, status.total};
 }
 
+bool g_imported = false;  // DLC since the AI textures row was last looked at
+
 // the AI textures row: whether textures\ai\ is complete, looked at again after each run of a step
 AiState AiTex() {
     static bool was_running = true, ready = false, planes = false;  // planes: they have paint of their own to make
     bool running = ai_movies::Running();
-    if ((was_running && !running) || planes != campaign_planes::g_on) ready = ai_movies::TexturesReady();
+    if ((was_running && !running) || planes != campaign_planes::g_on || g_imported) ready = ai_movies::TexturesReady();
+    g_imported = false;
     planes = campaign_planes::g_on;
     was_running = running;
     return {running && ai_movies::Current() == ai_movies::Job::Textures, ready, 0, GameReady() ? 1 : 0};
@@ -387,6 +390,7 @@ void TakeImport() {
     g_dlc_message = imported.message;
     g_dlc_checked = false;
     if (!imported.ok) return;
+    g_imported = true;
     dlc::g_on = true;
     app::Save();
 }
