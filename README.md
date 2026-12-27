@@ -65,11 +65,11 @@ Needs Windows 10 or 11, 64-bit, and a Direct3D 12 GPU. The player guide is [rele
 
 ### Steam Deck and Linux
 
-**Linux PC, testers wanted:** there is an experimental native Linux build (version 1.27.0), on the
+**Linux PC, testers wanted:** there is an experimental native Linux build (version 1.29.1), on the
 [1.29.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.29.1). It has had little testing: controllers, audible sound, saving and finishing a
-mission are untested. You need clang 16 or newer and a Vulkan driver; the
-[Linux test release notes](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.0-linux-test5) give the setup, the keys and an antivirus warning
-(one scanner of 65 flags one program in it). It does not support the Steam Deck or SteamOS yet.
+mission are untested. You need clang 16 or newer and a Vulkan driver; the release notes and the `README-linux.txt` in
+the download give the setup, and the [earlier test notes](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.27.0-linux-test5) list the keys. It can fly the downloadable planes through
+the [campaign planes mod](docs/campaign-planes.md). It does not support the Steam Deck or SteamOS yet.
 
 **Steam Deck:** use the Windows build, which runs under Proton at a steady 60 fps (it also works on a Linux PC):
 
@@ -91,13 +91,17 @@ The cheats also work in the Linux build and the macOS source build (`--cheat_amm
 
 ### Android (experimental)
 
-`CrimsonSkies-Android-arm64.apk` (version 1.26.0) is on the [1.29.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.29.1). The app contains no
+`CrimsonSkies-Android-arm64.apk` (version 1.29.1) is on the [1.29.1 release](https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/tag/v1.29.1). The app contains no
 game data: on first start the phone builds the game from your own disc image.
 
 1. You need a 64-bit ARM phone with Android 11 or newer and Vulkan 1.1, your own USA disc image (`.iso`), about 4.5 GB
    free for it and 1 GB more for the app.
 2. Copy the `.iso` to the phone's Download folder, open the APK and allow the install.
 3. Tap **Choose disc image**, keep the screen on until **Play** appears (about 3 minutes on the tested phone).
+
+With your own copy of the downloadable content as a `.zip`, **Import downloaded content** and the **Campaign planes**
+switch on the start screen let you fly the four downloadable planes in the story. The extra maps and modes cannot be
+played there.
 
 Bluetooth and USB controllers work, and touch controls show when none is connected. Cheats are on the start screen, or
 press **Select** (on screen: **BACK**) while playing. Do not move or delete the `.iso`; uninstalling the app deletes its
