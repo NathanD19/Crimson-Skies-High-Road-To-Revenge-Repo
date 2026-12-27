@@ -51,6 +51,10 @@ Bandito's without the landing and two short films that show that plane. The sea 
 
 **The enemy's Fury.** The Fury uses the entries `AI_Fury_Cajun` and `AI_Fury_Navajo`, an enemy's, which no mission names.
 
+**Landing and taking off.** The downloads have no scenes for this, as nobody lands in multiplayer. At the Pandora's dock and at its guns an added plane
+plays those of the game's own plane nearest in size: the Fury the Gangster's, the Firebrand the Piranha's, the Hellhound the CopPlane's, the
+Vampire the Desert Fox's. They move the plane as a whole, the camera and the airship. Elsewhere, landing and taking off happen without a scene.
+
 ## Saves
 The save holds, for each of the four, whether it is locked, owned or upgraded, the money and tokens, and the name of the selected plane.
 
@@ -70,8 +74,8 @@ The save holds, for each of the four, whether it is locked, owned or upgraded, t
 ## With the option off
 What is still different from a version without the mod:
 
-- **The game's code** has ten more calls (twelve with the title update merged in, which has some of the functions twice), at the places that hold the number
-  of stands. Each returns at once. As the list of these places is an input of the translation, the game's code is prepared once more after
+- **The game's code** has 14 more calls (17 with the title update merged in, which has some of the functions twice), at the places that hold the number
+  of stands and where the scenes of landing and taking off start. Each returns at once. As the list of these places is an input of the translation, the game's code is prepared once more after
   the update to this version, and not again when the option is switched.
 - **Two hooks of the cheats**, which every read and write of a game variable passes, look at the name of the selected plane first. Only one of the four
   planes there changes the answer, to the Devastator. A save has one only after the option was used.
@@ -94,7 +98,10 @@ What is still different from a version without the mod:
 4. The title update brings its own `game.db`, with a new campaign's starting values, which wins over the disc's. With the DLC on as well, a copy
    of the update's archive with the four planes in it is made in `mods\campaign-planes-update\` and used in its place. It is made again
    when it is damaged or the update or the packs are others (SHA-1s, checked at each start); `mods\campaign-planes\update.txt` has them.
-5. Finer paint: the downloads' skins are 256 x 256, the game's own campaign planes have 512 x 512. `campaign_paint.cpp` makes them 1024 x 1024
+5. A scene is asked for by a name made of the plane's model and the place. `campaign_scenes.cpp` puts the lending plane's name in there; no
+   scene is copied or changed. The game passes over one that a level does not have, as it does without the mod. A scene is over when its
+   camera has come to its end; should that not happen, it is ended two seconds after its length, so that a mission cannot wait for it.
+6. Finer paint: the downloads' skins are 256 x 256, the game's own campaign planes have 512 x 512. `campaign_paint.cpp` makes them 1024 x 1024
    and draws the small hand of cards anew from the Devastator's. They are drawn as a texture pack is, below the player's own pack
    (`textures\replacement`) and the AI one. **AI textures** makes better ones with Real-ESRGAN, in `textures\ai\`.
 
@@ -102,6 +109,7 @@ What is still different from a version without the mod:
 |---|---|
 | `campaign_planes.cpp` | the option: files, cache, switching, messages |
 | `campaign_hooks.cpp` | the game's code: stands, and a selected plane that is not there |
+| `campaign_scenes.cpp` | the game's code: scenes of landing and taking off |
 | `campaign_build.cpp` | what goes into the three files |
 | `campaign_tables.cpp`, `campaign_files.cpp` | the game's tables, bundles, models and zips |
 | `campaign_pictures.cpp`, `campaign_paint.cpp` | signs, upgrade pictures, surface maps; finer paint |
@@ -119,7 +127,18 @@ What is still different from a version without the mod:
   - a mission in each of the four, guns and special weapon fired; the Fury flown into the ground until "Mission failed";
   - the four upgrades bought in one visit; the money, the tokens and the save agree;
   - the option off with one of the planes selected, then on again: the planes and upgrades were still there. That run was from the disc image.
+- In the game with version 1.28.0, on the same PC and in the same way, the USA version, started straight into a mission:
+  - loading with everything on, title update too: first sound after 0.87 s and first 3D scene after 0.93 s (median of 8 starts, one restart each);
+  - the cheats for health, ammunition and boost with the Fury: the ammunition stayed full; the other two had no effect to see in that run;
+  - a 21:9 window with a wider view (Vampire), 120 fps (Firebrand; the rate itself was not measured), 3D side by side (Hellhound);
+  - both options off: the Devastator is flown and no files are made;
+  - a copy of a real save opened with the option on, then off: planes, upgrades, money and tokens stayed;
+  - landing and taking off at the Pandora's dock: all four, the Fury and the Firebrand with the title update off, the Hellhound and the Vampire with it on;
+    at one of its guns: the Vampire, title update on. The scenes play and the game goes on by itself.
+- The scenes of landing and taking off, without the game: all that are borrowed are in each of the 20 levels of both editions, with a camera that
+  ends with the scene; the translated code has the calls at the right instructions, for the USA disc, the Store version and with the title update;
+  the calls themselves, with made-up memory.
 - With the earlier mod, whose tables these are, a player flew all four planes, bought the upgrades, fired and crashed.
-- Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the cheats, wide screens, 3D and VR
-  with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
+- Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the scenes of landing and taking off with the
+  Store version, VR with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
   build (the hooks are meant to compile there and do nothing).

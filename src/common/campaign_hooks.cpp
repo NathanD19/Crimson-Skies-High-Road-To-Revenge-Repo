@@ -16,7 +16,6 @@
 
 #include <atomic>
 #include <cstring>
-#include <initializer_list>
 #include <mutex>
 
 #include "core/log.h"
@@ -34,11 +33,7 @@ uint32_t g_stands = 0;  // 0: as on the disc
 uint32_t g_planes = 0;  // one bit each
 std::atomic<bool> g_better{false};  // the player's Devastator is upgraded
 
-struct Place {
-    uint32_t disc, update;  // the same instruction in the disc's program and in the merged one
-    std::initializer_list<uint8_t> bytes;
-};
-const Place kPlaces[] = {
+const campaign_hooks::Place kPlaces[] = {
     {0x1048B9, 0x36D189, {0x83, 0xFD, 0x0A}},                                // cmp ebp, 10
     {0x105AC5, 0x36D625, {0x83, 0xF8, 0x0B}},                                // cmp eax, 11
     {0x105D04, 0x36D864, {0xC7, 0x83, 0x58, 1, 0, 0, 0x0A, 0, 0, 0}},        // mov dword [ebx+158h], 10
@@ -90,23 +85,26 @@ const char* const kEntries[][2] = {{"AI_Fury_Cajun", "AI_Fury_Navajo"},
 
 namespace campaign_hooks {
 
-bool Fits(const std::vector<uint8_t>& xbe) {
+bool Holds(const std::vector<uint8_t>& xbe, const Place& place, uint32_t& where) {
     uint32_t base = U32(xbe, 0x104), count = U32(xbe, 0x11C), table = U32(xbe, 0x120) - base;
-    auto holds = [&](uint32_t va, std::initializer_list<uint8_t> bytes) {
-        for (uint32_t i = 0; i < count && i < 64; i++) {
-            size_t s = size_t(table) + i * 56;
-            uint32_t start = U32(xbe, s + 4), raw = U32(xbe, s + 12), size = U32(xbe, s + 16);
-            if (va < start || va - start >= size) continue;
-            size_t at = size_t(raw) + (va - start);
-            return at + bytes.size() <= xbe.size() && std::memcmp(xbe.data() + at, bytes.begin(), bytes.size()) == 0;
-        }
-        return false;
-    };
-    bool merged = false;
-    for (uint32_t i = 0; i < count && i < 64; i++) merged |= U32(xbe, size_t(table) + i * 56 + 4) == kUpdateCode;
+    auto section = [&](uint32_t i) { return size_t(table) + i * 56; };
+    where = place.disc;
+    for (uint32_t i = 0; i < count && i < 64; i++)
+        if (U32(xbe, section(i) + 4) == kUpdateCode) where = place.update;
+    for (uint32_t i = 0; i < count && i < 64; i++) {
+        uint32_t start = U32(xbe, section(i) + 4), raw = U32(xbe, section(i) + 12), size = U32(xbe, section(i) + 16);
+        if (where < start || where - start >= size) continue;
+        size_t at = size_t(raw) + (where - start);
+        return at + place.bytes.size() <= xbe.size() && std::memcmp(xbe.data() + at, place.bytes.begin(), place.bytes.size()) == 0;
+    }
+    return false;
+}
+
+bool Fits(const std::vector<uint8_t>& xbe) {
+    uint32_t where;
     for (const Place& p : kPlaces)
-        if (!holds(merged ? p.update : p.disc, p.bytes)) {
-            LOGE("campaign planes: the program at %08X is not as in the known versions of the game", merged ? p.update : p.disc);
+        if (!Holds(xbe, p, where)) {
+            LOGE("campaign planes: the program at %08X is not as in the known versions of the game", where);
             return false;
         }
     return true;

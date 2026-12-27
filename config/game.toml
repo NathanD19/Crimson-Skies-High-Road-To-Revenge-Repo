@@ -457,3 +457,31 @@ after = true
 at = 0x109EA2
 call = "Planes_ListRoom"
 after = true
+
+# the landing and take-off scenes of the added planes (src/common/campaign_scenes.cpp)
+[[hook]]
+at = 0x33AD4
+call = "Planes_SceneName"
+
+[[hook]]
+at = 0x33C44
+call = "Planes_SceneName"
+
+[[hook]]
+at = 0x1B040
+call = "Planes_SceneStart"
+
+[[hook]]
+at = 0x34AC40
+call = "Planes_SceneStart"
+optional = true
+
+[[hook]]
+at = 0x1AAE6
+call = "Planes_SceneRuns"
+optional = true
+
+[[hook]]
+at = 0x34A9E6
+call = "Planes_SceneRuns"
+optional = true

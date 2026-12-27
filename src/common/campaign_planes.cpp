@@ -19,6 +19,7 @@
 #include "app/app.h"
 #include "campaign_build.h"
 #include "campaign_hooks.h"
+#include "campaign_scenes.h"
 #include "campaign_paint.h"
 #include "core/log.h"
 #include "dlc.h"
@@ -497,6 +498,7 @@ void Prepare(const Bytes& xbe) {
             Without(why);
         }
         campaign_hooks::Set(planes);
+        campaign_scenes::Set(planes && campaign_scenes::Fits(xbe) ? planes : 0);
     } catch (const std::exception& e) {
         Without(e.what());
         Switch({});  // the made files may be in the game's cache still
