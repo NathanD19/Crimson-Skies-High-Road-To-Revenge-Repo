@@ -92,10 +92,13 @@ uint32_t U32(const Bytes& b, size_t at) {
 }
 
 bool ReadFile(const fs::path& path, Bytes& out) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) return false;
-    out.assign(std::istreambuf_iterator<char>(f), {});
-    return !f.bad();
+    const std::streamoff size = f.tellg();
+    if (size < 0) return false;
+    out.resize(size_t(size));
+    f.seekg(0);
+    return size == 0 || !f.read(reinterpret_cast<char*>(out.data()), size).fail();
 }
 
 // beside its final name first, so a stopped run leaves no half file under it
@@ -501,10 +504,11 @@ void Program(Bytes& xbe) {
     if (!On() || !HasUpdate()) return;
     Bytes update, merged;
     if (!ReadFile(Store() / "u" / kUpdateProgram, update)) return;
-    std::string error = xbe_merge::Apply(UpdateList(), xbe, update, app::Sha1, merged);
+    std::string sha1;  // of the last one asked for, the result
+    std::string error = xbe_merge::Apply(UpdateList(), xbe, update, [&](const Bytes& b) { return sha1 = app::Sha1(b); }, merged);
     if (error.empty()) {
         xbe = std::move(merged);
-        LOGR("dlc: the title update is merged into the game's program, sha1 %s", app::Sha1(xbe).c_str());
+        LOGR("dlc: the title update is merged into the game's program, sha1 %s", sha1.c_str());
         return;
     }
     LOGE("dlc: %s", error.c_str());
