@@ -24,7 +24,7 @@ Written with AI assistance (Claude), from the files themselves and the game's ow
 
 That is the title update's own choice, not the port's. System Link also works without a network, with two players on one PC.
 Everyone in a System Link game should have the same content; mixed games have not been tried. The single player campaign is
-not changed, unless **Planes in the campaign** is on too ([campaign-planes.md](campaign-planes.md)).
+not changed, unless the mod **Planes in the campaign** is on too ([campaign-planes.md](campaign-planes.md)).
 
 ## What it takes
 A `.zip` or folder in any layout, as long as each pack's files are beside their `contentmeta.xbx`:

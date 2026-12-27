@@ -1,39 +1,85 @@
-# The downloadable planes in the campaign (issue #27)
+# Mod: the downloadable planes in the campaign (issue #27)
 
-The four planes once offered on Xbox Live (**Fury**, **Firebrand**, **Hellhound**, **Vampire**) could only be flown in
-multiplayer. This option puts them in the single player campaign: they stand in the hangar from the start, and each can be
-upgraded with money and tokens like the game's own planes. It needs the player's **own copy** of the downloads
-([dlc-import.md](dlc-import.md)); the port has none of their data. Off by default, Windows only.
+**This is a mod, not a part of the original downloadable content.** The four planes once offered on Xbox Live (**Fury**, **Firebrand**,
+**Hellhound**, **Vampire**) could only be flown in multiplayer. The mod puts them in the single player campaign: they stand in the
+hangar from the start, and each can be upgraded with money and tokens like the game's own planes.
+
+- **Official:** the base planes' stats, handling, weapons, models and paint, from the player's **own copy** of the downloads
+  ([dlc-import.md](dlc-import.md)). The port has none of their data.
+- **The mod's own:** the place in the campaign, the upgrades with their stats and prices, and the added mission rules.
+
+Off by default, Windows only.
 
 Written with AI assistance (Claude), from the files themselves and the game's own code. The rules were first worked out as a separate
 mod of the same author, which was played.
 
 ## Using it
-- Launcher: **Downloadable content**, **Import** once, then **Planes in the campaign**. **Planes, maps and modes** may be on or off.
-- RecompLauncher: tick **Downloadable planes in the campaign** at setup and pick the `.zip`.
+- Launcher: **Downloadable content**, **Import** once, then **Planes in the campaign (mod)**. **Planes, maps and modes** may be on or off.
+- RecompLauncher: tick **Mod: downloadable planes in the campaign** at setup and pick the `.zip`.
 - Command line: `CrimsonSkies.exe --prepare --campaign-planes` makes the files without a window (`progress <0-1> <text>` lines;
   exit 0 on success, and `campaign_planes` is switched on). If no plane was imported yet, it imports first, as `--import-dlc` does.
   Without `--prepare`, `--campaign-planes` and `--no-campaign-planes` switch it for one run.
 - A set with some of the planes works too. A damaged pack is left out and named.
 - Works with the USA disc and the Australian Xbox Store version. With any other data the option stays off and says why.
 
-**Turning it off** is safe. The game then reads the disc's own files again. If the save has one of the four planes selected, a Devastator
-is flown. The save keeps which of the planes are owned and upgraded, and they are back when the option is on again. A change
-clears the game's cache in `hdd\Z`, and with it the state of a mission left in the middle, so that mission starts again.
+## What is official and what is the mod's
+Checked by script, every value of the three tables a download has (plane, gun, projectile) against the files the mod makes: the four **base planes
+have the official values**, those the mod adds or changes are
 
-## What is the download's and what is ours
-Model, handling, weapon and standard paint are the download's; the upgraded plane wears its Fortune Hunters paint. The downloads
-have no upgrade, as they were made for multiplayer, so these parts are the port's choice:
+- the names of their entries, weapon and model, so that a download that is loaded too cannot clash with them;
+- the price of the upgrade, which the downloads do not have, as they were made for multiplayer;
+- how far below the plane a picked-up package hangs (1.0 to 1.3), which they do not have either.
 
-| | Fury | Firebrand | Hellhound | Vampire |
+The **upgraded planes** are the mod's:
+
+| Upgrade | Fury | Firebrand | Hellhound | Vampire |
 |---|---|---|---|---|
-| Upgrade: top speed, boost speed, health | +50, +30, +1200 | the same | the same | the same |
-| Upgrade: ammunition | 140 | 20 | 84 | 20 |
-| Costs as much as the upgrade of the | Devastator | Brigand | Desert Fox | Piranha |
+| Top speed | +50 | +50 | +50 | +50 |
+| Boost speed | +30 | +30 | +30 | +30 |
+| Health | +1200 | +1200 | +1200 | +1200 |
+| Ammunition, in all | 140 | 20 | 84 | 20 |
+| Shots a second | as the game's upgraded machine cannon | 0.87 | 12 | 1.13 |
+| Damage a shot | as the game's upgraded machine cannon, a little less than before | unchanged | unchanged | unchanged |
+| Money and tokens, as the upgrade of the | Devastator | Brigand | Desert Fox | Piranha |
 
-Every plane of the game gains the same speed and health with its upgrade. The name signs and the pictures on the upgrade screen are
-drawn on the player's PC from the plane's model and from letters of the game's own signs. The surface map that gives the campaign's planes
-their shine is made from the plane's paint.
+Every plane of the game gains the same speed and health with its upgrade. An upgraded plane wears the download's Fortune Hunters paint.
+The name signs and the pictures on the upgrade screen are drawn on the player's PC from the plane's model and from letters of the
+game's own signs. The surface map that gives the campaign's planes their shine is made from the plane's paint.
+
+**Mission rules.** Three missions ask which plane the player flies and know only the game's own. The two parts of Gauntlet get a rule for each added plane, a copy of the
+Bandito's without the landing and two short films that show that plane. The sea cave gets them in its list of planes. Nothing changes there for the game's own planes.
+
+**The enemy's Fury.** The Fury uses the entries `AI_Fury_Cajun` and `AI_Fury_Navajo`, an enemy's, which no mission names.
+
+## Saves
+The save holds, for each of the four, whether it is locked, owned or upgraded, the money and tokens, and the name of the selected plane.
+
+| What the player does | What happens | How we know |
+|---|---|---|
+| Turns the option on with an older save | The four planes are in the hangar, not upgraded | played with the earlier mod |
+| Turns it off with one of them selected | The Devastator is flown. The save keeps the planes and upgrades | run, with a copy of a save |
+| Turns it on again | The planes are there again, upgraded where they were. Once another plane was picked in the hangar, that one is the selected one | run, with a copy of a save |
+| Has a plane selected whose download is missing or damaged | The other planes are there. The save keeps the missing one, and the Devastator is flown | the start and the save: run, with a copy of a save; the plane flown: from the code, the same check as with the option off |
+| Upgrades a plane | Money, tokens and the save agree | run, with a copy of a save |
+| Changes the option in the middle of a mission | The state of that mission (`checkpoint.dat`, no save) is deleted, and the mission starts again | **not tested**, from the code |
+| Turns it off after an added plane was used in Gauntlet or the sea cave | The missions see the Devastator | **not tested**, from the code |
+| Opens the save in a version without this mod | The game reads the values it does not know and writes them back. With the Firebrand, the Hellhound, the Vampire or an upgraded one of them selected, a Devastator is flown, but Gauntlet asks for the plane by its name and would not go on; with the Fury, the enemy's Fury is flown. Picking a plane in the hangar puts that right | **not tested** with a save; two of these tried by setting the selected plane in version 1.27.0, the rest from the code |
+| Goes back to a version without this mod while the option is on | The game may use the mod's files again from its cache in `hdd\Z`, and the hangar would have more planes than the program expects | **not tested**, from the code. Turn the option off and start the game once first, or empty `hdd\Z` |
+
+## With the option off
+What is still different from a version without the mod:
+
+- **The game's code** has ten more calls (twelve with the title update merged in, which has some of the functions twice), at the places that hold the number
+  of stands. Each returns at once. As the list of these places is an input of the translation, the game's code is prepared once more after
+  the update to this version, and not again when the option is switched.
+- **Two hooks of the cheats**, which every read and write of a game variable passes, look at the name of the selected plane first. Only one of the four
+  planes there changes the answer, to the Devastator. A save has one only after the option was used.
+- **The launcher** has one more row, and reads the imported planes' archives when it opens, to name a damaged one. `settings.toml` has one more line.
+- **`--import-dlc` with nothing to import** says that no download was found.
+- **Files:** none are made, and the disc's are read. After the option was on, these stay until deleted by hand: `mods\campaign-planes` (120 MB),
+  `mods\campaign-planes-update`, and the planes' paint in `textures\ai`. The game has no use for them then.
+
+`default.xbe`, the disc image and an extracted game are never written to, on or off.
 
 ## How it works
 1. `campaign_planes.cpp` makes three of the game's files again, with the planes in them: `PandoraBridge.bin`, `airplanes.zip` and `data.zip`,
@@ -64,12 +110,14 @@ their shine is made from the plane's paint.
   is byte for byte that of the earlier mod, whose own script finds every part, picture and value of the downloads in them.
 - The setup step and the game's own start, by hand: no DLC, a missing pack, one with a changed byte, one cut short, a changed `data.zip`, a build
   ended halfway, one of the made files deleted or cut short. The game starts each time, with the planes that are whole or without any.
-- With the option off, the translated game differs from one without this feature only by the ten hooks, which return at once.
+- The values of the base planes and of the upgrades above: read from the made files and compared with the three tables in each download.
+- With the option off, the translated game differs from one without the mod only by the hooks, which return at once ([With the option off](#with-the-option-off)).
 - In the game, on Windows 11 with a GeForce RTX 5090, seen in screenshots of unattended runs with scripted button presses:
   - the hangar of a new campaign, all four planes at the front: USA disc's files, with and without the title update, and the Store version;
   - a mission in each of the four, guns and special weapon fired; the Fury flown into the ground until "Mission failed";
   - the four upgrades bought in one visit; the money, the tokens and the save agree;
   - the option off with one of the planes selected, then on again: the planes and upgrades were still there. That run was from the disc image.
 - With the earlier mod, whose tables these are, a player flew all four planes, bought the upgrades, fired and crashed.
-- Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the other languages, other graphics
-  cards, and a Linux build (the hooks are meant to compile there and do nothing).
+- Not tested: a whole campaign from start to end, a mission with the Store version in anything but the Fury, the cheats, wide screens, 3D and VR
+  with these planes, the other languages, other graphics cards, RecompLauncher's own window (only the command its tick calls), and a Linux
+  build (the hooks are meant to compile there and do nothing).

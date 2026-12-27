@@ -322,7 +322,7 @@ bool On() {
 // why the planes stay out, on screen and in the log; the game goes on without them
 void Without(const std::string& why) {
     LOGE("campaign planes: off, %s", why.c_str());
-    app::PostNote("Campaign planes are off: " + why);
+    app::PostNote("The campaign planes mod is off: " + why);
 }
 
 }  // namespace

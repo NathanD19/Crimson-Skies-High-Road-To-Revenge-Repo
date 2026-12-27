@@ -389,7 +389,7 @@ const char* Label(int row) {
         case kDlcMenu: return "Downloadable content";
         case kDlcImport: return "Import";
         case kDlcOn: return "Planes, maps and modes";
-        case kDlcCampaign: return "Planes in the campaign";
+        case kDlcCampaign: return "Planes in the campaign (mod)";
         case kUpdate: return "Updates";
         case kDisplayMode: return "Display mode";
         case kResolution: return "Resolution";
@@ -491,7 +491,7 @@ const char* Note(int row) {
         case kDlcCampaign:
             if (!Dlc().planes) return "Import your copy of the DLC planes first: the Import row.";
             if (!g_planes_lack.empty()) return g_planes_lack.c_str();
-            return "The DLC planes in the hangar from the start. A change starts a mission saved in the middle again. While off, the save keeps them.";
+            return "A mod: the DLC planes in the campaign, with upgrades, stats and prices of its own. Saves keep them; a change restarts a mission in progress.";
         case kUpdate: {
             static std::string note;  // the returned pointer outlives this frame's call
             switch (updater::GetState()) {
@@ -555,7 +555,7 @@ const char* Note(int row) {
             else if (st.complete) note = "The game's textures upscaled by AI (Real-ESRGAN, 2x) on your PC, with a sharper flight HUD, menu icons and button pictures; your own texture pack wins.";
             else if (AiFailed(ai_movies::Job::Textures)) note = ai_movies::Message() + "   Enter carries on.";
             else if (ai_movies::Running()) note = "Waits until the AI cutscenes are made.";
-            else if (campaign_planes::g_on) note = "Enter: sharpens textures and the campaign planes' paint with Real-ESRGAN on your graphics card (45 MB download, a few minutes).";
+            else if (campaign_planes::g_on) note = "Enter: sharpens textures and the campaign planes mod's paint with Real-ESRGAN on your graphics card (45 MB download, a few minutes).";
             else note = "Optional. Enter: downloads Real-ESRGAN (45 MB) once, then upscales the game's textures on your graphics card (a few minutes).";
             return note.c_str();
         }
