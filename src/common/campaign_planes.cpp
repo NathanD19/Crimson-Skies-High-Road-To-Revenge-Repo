@@ -125,17 +125,21 @@ std::string Recipe(const Packs& packs) {
 }
 
 fs::path GamePath() {
-    fs::path path = app::Get().game_path.empty() ? app::DefaultGamePath() : fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
+    // as the port itself looks for the game (GameSources and FindGame in the SDK's game_files.cpp): the settings' path, the
+    // assets folder where that is gone; in a folder the extracted game, then the first disc image that the port runs
+    fs::path path = fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
     std::error_code ec;
-    if (!fs::is_directory(path, ec) || fs::exists(path / "default.xbe", ec)) return path;
-    // a folder with a disc image in it, as the port itself looks for the game: the first that it runs
+    if (path.empty() || !fs::exists(path, ec)) path = app::DefaultGamePath();
+    if (!fs::is_directory(path, ec) || app::ProbeGame(path / "default.xbe") == app::GameProbe::Match) return path;
     std::vector<fs::path> images;
-    for (auto& e : fs::directory_iterator(path, ec))
-        if (campaign::Lower(e.path().extension().string()) == ".iso" && e.is_regular_file(ec)) images.push_back(e.path());
+    for (auto& e : fs::directory_iterator(path, ec)) {
+        // wide: a name outside the system's code page would throw as a narrow one
+        if (_wcsicmp(e.path().extension().c_str(), L".iso") == 0 && e.is_regular_file(ec)) images.push_back(e.path());
+    }
     std::sort(images.begin(), images.end());
     for (const fs::path& image : images)
         if (app::ProbeGame(image) == app::GameProbe::Match) return image;
-    return images.empty() ? path : images.front();
+    return images.empty() || fs::exists(path / "default.xbe", ec) ? path : images.front();
 }
 
 // an extracted game may have been changed by hand since the files were made, and they would hide that. The sizes tell
@@ -463,6 +467,7 @@ void Prepare(const Bytes& xbe) {
         campaign_hooks::Set(planes);
     } catch (const std::exception& e) {
         Without(e.what());
+        Switch({});  // the made files may be in the game's cache still
     }
 }
 
