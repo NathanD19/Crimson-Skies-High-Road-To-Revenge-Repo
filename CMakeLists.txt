@@ -33,7 +33,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     endif()
     set(LINUX_HOST_SOURCES
         src/common/widescreen.cpp src/common/frame_rate.cpp src/common/cheats.cpp src/common/head_look.cpp
-        src/common/draw_distance.cpp src/common/view_cull.cpp src/common/maneuver.cpp src/linux/game_info_linux.cpp
+        src/common/draw_distance.cpp src/common/view_cull.cpp src/common/maneuver.cpp src/common/campaign_hooks.cpp
+        src/common/campaign_scenes.cpp
+        src/linux/game_info_linux.cpp
         src/linux/text_art_linux.cpp src/linux/kbm_linux.cpp)
     # the other xbe the build accepts: the retail one with the media patch of extract-xiso (src/common/game_info.cpp)
     set(XBE_EXTRA_SHA1 65f5d29d6ea165fdee110790040a569ca2aa6a5f
@@ -69,6 +71,16 @@ endif()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
 add_xbe_image(CrimsonSkies default.xbe game.toml ${GAME_PARTITIONS} game)
+
+# config/title_update.txt, the title update's merge list (src/common/xbe_merge.cpp), as strings in the executable
+set(TITLE_UPDATE_CPP ${CMAKE_CURRENT_BINARY_DIR}/title_update.cpp)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS config/title_update.txt)
+file(STRINGS config/title_update.txt TITLE_UPDATE_LINES REGEX "^[a-z]")
+list(TRANSFORM TITLE_UPDATE_LINES REPLACE "(.+)" "    \"\\1\\\\n\",\n")
+list(JOIN TITLE_UPDATE_LINES "" TITLE_UPDATE_LINES)
+file(CONFIGURE OUTPUT ${TITLE_UPDATE_CPP} @ONLY CONTENT
+    "extern const char* const kTitleUpdateList[];\nconst char* const kTitleUpdateList[] = {\n@TITLE_UPDATE_LINES@    nullptr};\n")
+target_sources(CrimsonSkies PRIVATE ${TITLE_UPDATE_CPP})
 
 # the pre-game launcher (src/common/launcher.cpp) draws with ImGui on Direct3D 11, before the game's window
 target_sources(CrimsonSkies PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
