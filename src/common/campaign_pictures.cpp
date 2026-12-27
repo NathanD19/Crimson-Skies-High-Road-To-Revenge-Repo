@@ -2,13 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <optional>
 
 namespace campaign {
 
 namespace {
 
-constexpr double kDegree = 3.14159265358979323846 / 180;
+constexpr double kDegree = std::numbers::pi / 180;
 
 double Dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 Vec operator+(const Vec& a, const Vec& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
@@ -65,17 +66,13 @@ Picture Mirror(const Picture& in) {
 
 // larger, with a cubic curve through the pixels
 Grey Enlarge(const Grey& in, int w, int h) {
-    auto cubic = [](double t) {
-        t = std::fabs(t);
-        return t < 1 ? 1.5 * t * t * t - 2.5 * t * t + 1 : t < 2 ? -.5 * t * t * t + 2.5 * t * t - 4 * t + 2 : 0;
-    };
     Grey out(w, h);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             double u = (x + .5) * in.w / w - .5, v = (y + .5) * in.h / h - .5, sum = 0;
             int iu = int(std::floor(u)), iv = int(std::floor(v));
             for (int b = -1; b < 3; b++)
-                for (int a = -1; a < 3; a++) sum += in.Near(iu + a, iv + b) * cubic(u - iu - a) * cubic(v - iv - b);
+                for (int a = -1; a < 3; a++) sum += in.Near(iu + a, iv + b) * Cubic(u - iu - a) * Cubic(v - iv - b);
             out.At(x, y) = uint8_t(std::clamp(sum + .5, 0., 255.));
         }
     return out;

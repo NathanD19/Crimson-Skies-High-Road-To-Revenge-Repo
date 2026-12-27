@@ -64,6 +64,8 @@ struct Picture {
     const uint8_t* At(int x, int y) const { return px.data() + (size_t(y) * size_t(w) + size_t(x)) * 4; }
 };
 
+double Cubic(double x);  // the weight of a pixel at this distance, for enlarging with a cubic curve
+
 // ---- textures: u16 width, u16 height, u8 levels, 2 bytes, u8 format (1 DXT1, 5 DXT5), 3 bytes, then u32 size and data
 // for each level
 

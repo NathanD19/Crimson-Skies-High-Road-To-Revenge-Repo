@@ -29,7 +29,7 @@ struct Inputs {
 struct Outputs {
     Bytes bridge, airplanes, data;
 };
-using Progress = std::function<bool(double, const char*)>;  // 0 to 1; false stops the build
+using Progress = std::function<void(double, const char*)>;  // 0 to 1, and what is being done
 
 // throws std::runtime_error with the reason when it cannot be done
 Outputs Build(const Inputs& in, const Progress& progress);

@@ -1,33 +1,34 @@
 // More than ten planes in the hangar.
 //
-// The game's carousel is written for ten: its loops, the size of its plane list, the turn of one step and the name of the
-// menu's entries. Ten instructions and two constants hold that. The hooks below do each instruction's work again for the
-// number of stands there is now; with the option off they return at once and the game's own number stands. default.xbe
-// is not changed, so turning the option on or off does not translate the game again.
+// The game's carousel is written for ten planes. Ten instructions and two constants hold that number: loop limits, the size of
+// the plane list, the angle of one step and the names of the menu entries. The hooks below redo each instruction with the
+// current number of stands. With the option off they return at once. default.xbe is not changed, so switching the option does
+// not translate the game again.
 //
-// With the title update merged in (xbe_merge.h) the update's versions of five of the functions run in place of the
-// disc's, at other addresses, so those places are hooked in both.
+// The title update (xbe_merge.h) has its own versions of five of these functions at other addresses. Both are hooked.
 //
-// A plane that is not there: a save keeps the name of the plane it was flown with. The game flies a Devastator when it does
-// not know that name, but its missions then ask for the plane by the old name, and Gauntlet would not go on. So the
-// selected plane is read as the Devastator as long as its own files are not in use. The save keeps the name, and what the
-// player owns and upgraded, for when they are again.
+// A save keeps the name of the selected plane. When that plane is not available, the game flies a Devastator, but its missions
+// still ask for the plane by the old name and Gauntlet would not go on. So the name is read as the Devastator until the
+// plane is available again. The save itself keeps the name, and what the player owns and upgraded.
 #include "campaign_hooks.h"
 
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <numbers>
 
 #include "core/log.h"
 #include "cpu/x86_context.h"
+#include "file_tools.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
 namespace {
 
+using file_tools::U32;
+
 constexpr uint32_t kOwnStands = 10;
 constexpr uint32_t kPlaneBytes = 32;  // one plane in the game's list
-constexpr double kPi = 3.14159265358979323846;
 
 uint32_t g_stands = 0;  // 0: as on the disc
 uint32_t g_planes = 0;  // one bit each
@@ -50,21 +51,6 @@ const campaign_hooks::Place kPlaces[] = {
 constexpr uint32_t kStepDegrees = 0x2C2EC0, kStepRadians = 0x2C2F1C;
 constexpr uint32_t kUpdateCode = 0x34A000;  // where the merged program has the update's functions
 
-uint32_t U32(const std::vector<uint8_t>& b, size_t at) {
-    uint32_t v = 0;
-    if (at <= b.size() && b.size() - at >= 4) std::memcpy(&v, b.data() + at, 4);
-    return v;
-}
-
-// a guest string equals the ASCII text, capitals ignored
-bool Is(const uint8_t* s, const char* text) {
-    for (; *text; s++, text++) {
-        auto low = [](uint8_t c) { return c >= 'A' && c <= 'Z' ? uint8_t(c + 32) : c; };
-        if (low(*s) != low(uint8_t(*text))) return false;
-    }
-    return *s == 0;
-}
-
 // what cmp a, b leaves in the flags
 void Compare(X86Context& ctx, uint32_t a, uint32_t b) {
     uint32_t r = a - b;
@@ -84,6 +70,15 @@ const char* const kEntries[][2] = {{"AI_Fury_Cajun", "AI_Fury_Navajo"},
 }  // namespace
 
 namespace campaign_hooks {
+
+bool StartsWith(const uint8_t* s, const char* text) {
+    for (; *text; s++, text++) {
+        auto low = [](uint8_t c) { return c >= 'A' && c <= 'Z' ? uint8_t(c + 32) : c; };
+        if (low(*s) != low(uint8_t(*text))) return false;
+    }
+    return true;
+}
+bool Is(const uint8_t* s, const char* text) { return StartsWith(s, text) && !s[std::strlen(text)]; }
 
 bool Holds(const std::vector<uint8_t>& xbe, const Place& place, uint32_t& where) {
     uint32_t base = U32(xbe, 0x104), count = U32(xbe, 0x11C), table = U32(xbe, 0x120) - base;
@@ -117,7 +112,7 @@ void Set(uint32_t planes) {
 
 void Loaded() {
     if (!g_stands) return;
-    const float degrees = 360.0f / float(g_stands), radians = float(2 * kPi / g_stands);
+    const float degrees = 360.0f / float(g_stands), radians = float(2 * std::numbers::pi / g_stands);
     std::memcpy(kernel::HostPtr(kStepDegrees), &degrees, sizeof degrees);
     std::memcpy(kernel::HostPtr(kStepRadians), &radians, sizeof radians);
     LOGR("campaign planes: %u stands in the hangar", g_stands);
@@ -182,8 +177,8 @@ void Planes_FillLimit(X86Context& ctx, uint8_t*) {
 void Planes_ArmLimit(X86Context& ctx, uint8_t*) {
     if (g_stands) Compare(ctx, ctx.esi, g_stands);
 }
-// how many letters of "Arm" the name of a menu entry must start with. Names come from the game's own table, which has
-// Arm0 to Arm9; the added entries are Arrow, ArtistUI and so on
+// how many letters of "Arm" a menu entry's name must start with: 2 instead of 3. The game's own name table only has Arm0 to
+// Arm9, so the added entries use other names from it: Arrow, ArtistUI and so on (kMenu in campaign_build.cpp)
 void Planes_NameLetters(X86Context& ctx, uint8_t* base) {
     const uint32_t letters = 2;
     if (g_stands) std::memcpy(base + ctx.esp, &letters, sizeof letters);

@@ -1,5 +1,6 @@
 #include "dlc.h"
 
+#include "file_tools.h"
 #include "xbe_merge.h"
 
 #ifndef NOMINMAX
@@ -38,6 +39,8 @@ fs::path g_update_copy;
 
 namespace {
 
+using file_tools::ReadFile;
+using file_tools::U32;
 using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t kTitle = 0x4D530021;
@@ -80,28 +83,7 @@ std::string Lower(std::string s) {
 }
 
 fs::path Store() { return app::ExeDir() / "dlc" / "installed"; }
-// as the runtime names it (sdk runtime/app/main.cpp)
-fs::path HddFolder() {
-    int n = app::Instance();
-    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
-}
 fs::path HardDisk() { return HddFolder() / "E" / "TDATA" / "4d530021"; }
-
-uint32_t U32(const Bytes& b, size_t at) {
-    uint32_t v = 0;
-    if (at <= b.size() && b.size() - at >= 4) std::memcpy(&v, b.data() + at, 4);
-    return v;
-}
-
-bool ReadFile(const fs::path& path, Bytes& out) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return false;
-    const std::streamoff size = f.tellg();
-    if (size < 0) return false;
-    out.resize(size_t(size));
-    f.seekg(0);
-    return size == 0 || !f.read(reinterpret_cast<char*>(out.data()), size).fail();
-}
 
 // beside its final name first, so a stopped run leaves no half file under it
 bool WriteFile(const fs::path& path, const Bytes& data) {
@@ -405,6 +387,12 @@ std::thread g_thread;
 std::string Count(int n, const char* one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
 
 }  // namespace
+
+// as the runtime names it (sdk runtime/app/main.cpp)
+fs::path HddFolder() {
+    int n = app::Instance();
+    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
+}
 
 std::string Installed::Text() const {
     std::string s;

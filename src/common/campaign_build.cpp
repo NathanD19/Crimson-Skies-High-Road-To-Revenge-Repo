@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 
 #include "campaign_files.h"
@@ -16,7 +17,6 @@ const char* const kPlaneNames[kPlanes] = {"Fury", "Firebrand", "Hellhound", "Vam
 namespace {
 
 const std::string kRes = "ca/res/";
-constexpr double kPi = 3.14159265358979323846;
 
 struct Own {  // what is not the download's
     const char* price;  // the plane whose upgrade costs the same
@@ -286,10 +286,10 @@ private:
     Records records_;
 };
 
-// ---- missions. Three ask which plane the player flies and know only the game's own. Gauntlet, part 1, loads part 2
-// with a rule for each plane, and part 2 ends the same way: in a plane without a rule the player would win and nothing
-// would happen. The new rules are copies of the Bandito's, without the landing and the two short films, which show that
-// plane. In the sea cave the planes that are listed get the gunboat going again after the player leaves its gun.
+// ---- missions. Three of them ask which plane the player flies and only know the game's own planes. Both parts of Gauntlet
+// end with one rule for each plane: without a rule, the player would win and nothing would happen. The new rules are copies of
+// the Bandito's, without the landing and the two short films that show that plane. The sea cave has one list of planes, for
+// which the gunboat moves on after the player leaves its gun.
 
 const char* const kMissions[] = {"lc_gauntlet.sdb", "lc_gauntlet2.sdb", "sh_seacave.sdb"};
 constexpr char kLike[] = "pf_bandito", kFlies[] = "PlayerUsingUnitType";
@@ -366,12 +366,12 @@ void AddToMission(Table& db, const std::string& file, const std::vector<std::str
     throw std::runtime_error("the sea cave has no list of planes");
 }
 
-// ---- the hangar's stands: more arms on the carousel, evenly spaced, the front one staying where it is. The game's code
-// has the number as well (campaign_planes.cpp): one without the other breaks the hangar
+// ---- the hangar's stands: more arms on the carousel, evenly spaced, with the front one where it was. The number of stands is
+// also in the game's code (campaign_hooks.cpp), and the two must match
 
 constexpr int kFront = 4;
-// the entries of the plane menu after Arm9. The game takes every entry whose name starts right, in alphabetical order; its
-// name table has no Arm10, but it has the first two of these
+// the plane menu's entries after Arm9. The game takes every entry whose name starts with the right letters, in alphabetical
+// order (Planes_NameLetters in campaign_hooks.cpp)
 const char* const kMenu[kPlanes] = {"Arrow", "ArtistUI", "ArtistUI2", "ArtistUI3"};
 
 void AddArms(Table& scene, int stands) {
@@ -394,7 +394,7 @@ void AddArms(Table& scene, int stands) {
         scene.Insert(last + size_t(number) - 10, arms.back().second);
     }
     for (auto& [number, group] : arms) {
-        double angle = 360. / stands * (kFront - number) - 72, turn = angle * (kPi / 180);
+        double angle = 360. / stands * (kFront - number) - 72, turn = angle * (std::numbers::pi / 180);
         char name[64];
         std::snprintf(name, sizeof name, "%s%02d", arm.c_str(), number);
         scene.Change(*group, {{"Name", name}, {"angles", Format("0 %.6f 0", angle)},
@@ -412,7 +412,7 @@ std::string Entry(int plane, bool upgraded) {
 Outputs Build(const Inputs& in, const Progress& progress) {
     double done = 0;
     auto step = [&](double more, const char* what) {
-        if (!progress(std::min(done, 1.), what)) throw std::runtime_error("stopped");
+        progress(std::min(done, 1.), what);
         done += more;
     };
     step(.05, "Reading the planes");

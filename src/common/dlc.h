@@ -44,6 +44,7 @@ Plane ReadPlane(const char* plane, std::vector<uint8_t>& zip);
 bool ReadUpdate(std::vector<uint8_t>& zip, std::vector<uint8_t>& meta);
 // contentmeta.xbx for another version of one of its files, listed and signed anew; false when it does not list the old one
 bool Relist(std::vector<uint8_t>& meta, const std::vector<uint8_t>& old_file, const std::vector<uint8_t>& new_file);
+std::filesystem::path HddFolder();  // the folder that is the Xbox's hard disk, for this copy of the game
 bool On();  // for this run, with the command line's say
 
 bool Wanted();  // --import-dlc on the command line

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 
 #include "campaign_build.h"
@@ -9,7 +10,7 @@
 namespace campaign {
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 
 struct Plane {  // one colour of a picture
     int w = 0, h = 0;
@@ -30,11 +31,6 @@ void Put(Picture& p, int c, const Plane& from) {
     for (size_t i = 0; i < from.v.size(); i++) p.px[i * 4 + size_t(c)] = uint8_t(std::clamp(from.v[i] + .5f, 0.f, 255.f));
 }
 
-double Cubic(double x) {
-    x = std::fabs(x);
-    if (x < 1) return (1.5 * x - 2.5) * x * x + 1;
-    return x < 2 ? ((-.5 * x + 2.5) * x - 4) * x + 2 : 0;
-}
 double Lanczos(double x) {
     if (x == 0) return 1;
     if (std::fabs(x) >= 3) return 0;

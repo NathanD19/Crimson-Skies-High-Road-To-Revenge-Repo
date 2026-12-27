@@ -1,18 +1,16 @@
 // The landing and take-off scenes for the added planes.
 //
-// The game asks for a scene by a name made of the plane's model and the place, "nathan_land_airplanepf_piranha_on_pandoradock.cin",
-// and every level has one for each of its own planes. The downloads have none, as nobody lands in multiplayer: the game then
-// plays an empty default and goes on. Here an added plane borrows the scenes of the game's own plane that is nearest to it
-// in size: the name is changed where the game puts it together. No scene is copied or changed, and one that a level does
-// not have is passed over by the game as before.
+// The game finds a scene by a name made of the plane's model and the place, for example
+// "nathan_land_airplanepf_piranha_on_pandoradock.cin". The downloads have no scenes, because nobody lands in multiplayer. So
+// an added plane borrows those of the game's own plane nearest to it in size: the name is changed where the game builds it.
+// No scene is copied or changed.
 //
-// At the Pandora these scenes move the plane as a whole, the camera and the airship. At a service station and a landing strip
-// they also move its flaps, rudders, propeller and wheels, each to where the lender has it. Those are left out: an added
-// plane keeps its own parts where they are. It has no wheels, and its pilot is a part of the hull. For the same reason Nathan,
-// who climbs out of the lender or into it at a landing strip, is left out: he would sit in the air beside the hull, and the
-// plane has its pilot already.
+// At the Pandora a scene moves the whole plane, the camera and the airship. At a service station or a landing strip it also
+// moves the lending plane's flaps, rudders, propeller and wheels. An added plane has these in other places, or not at all, so
+// those tracks are skipped. Nathan climbing in or out at a landing strip is skipped too: the added planes have a pilot built
+// into the hull, and he would float beside it.
 //
-// The game goes on when the scene's camera has come to its end. Should that not happen, the scene is ended here.
+// The game goes on when the scene's camera has finished. If that does not happen, the scene is ended here.
 #include "campaign_scenes.h"
 
 #include <cstring>
@@ -23,6 +21,9 @@
 #include "cpu/x86_context.h"
 
 namespace {
+
+using campaign_hooks::Is;
+using campaign_hooks::StartsWith;
 
 // in the order of the bits; the model's name as the game writes it into a scene's name
 struct Loan {
@@ -63,17 +64,11 @@ T Get(const uint8_t* base, uint32_t at) {
     return v;
 }
 
-// a guest string starts with the ASCII text, capitals ignored
-bool Starts(const uint8_t* s, const char* text) {
-    for (; *text; s++, text++) {
-        auto low = [](uint8_t c) { return c >= 'A' && c <= 'Z' ? uint8_t(c + 32) : c; };
-        if (low(*s) != low(uint8_t(*text))) return false;
-    }
-    return true;
+// the name of a model's file, "pandoradock.x|135", without what follows the dot
+bool IsFile(const uint8_t* s, const char* text) {
+    const size_t n = std::strlen(text);
+    return StartsWith(s, text) && (!s[n] || s[n] == '.');
 }
-bool Is(const uint8_t* s, const char* text) { return Starts(s, text) && !s[std::strlen(text)]; }
-// the same for a model's file, "pandoradock.x|135"
-bool IsFile(const uint8_t* s, const char* text) { return Starts(s, text) && (!s[std::strlen(text)] || s[std::strlen(text)] == '.'); }
 
 // the name of the file an object of the level was made from
 const uint8_t* FileOf(const uint8_t* base, uint32_t file) {
@@ -127,12 +122,13 @@ void Planes_SceneNameChanged(X86Context& ctx, uint8_t* base) {
 void Planes_SceneStart(X86Context& ctx, uint8_t* base) {
     if (!g_planes) return;
     const uint32_t name = Get<uint32_t>(base, ctx.esp + 0xC);
-    const bool ours = g_lent && name && (Starts(base + name, "nathan_land_airplane") || Starts(base + name, "nathan_takeoff_airplane"));
+    const bool ours = g_lent && name &&
+                      (StartsWith(base + name, "nathan_land_airplane") || StartsWith(base + name, "nathan_takeoff_airplane"));
     const bool again = g_scene == uint32_t(ctx.ecx);  // with the title update the call comes through both programs' code
     g_scene = ours ? uint32_t(ctx.ecx) : 0;
     if (ours && !again) LOGR("campaign planes: scene %s", reinterpret_cast<const char*>(base + name));
 }
-// every picture of a scene: al is 0 when its camera has come to the end; esi is the scene player
+// each frame of a scene: al is 0 when its camera has come to the end; esi is the scene player
 void Planes_SceneRuns(X86Context& ctx, uint8_t* base) {
     if (!g_scene || ctx.esi != g_scene) return;
     if (ctx.eax & 0xFF) {
@@ -142,27 +138,27 @@ void Planes_SceneRuns(X86Context& ctx, uint8_t* base) {
     }
     g_scene = 0;
 }
-// a scene's track looks for the parts it moves: eax is the part it found, esi its number in the track, ebx the track's own
-// player with the plane's model. A part that is not there is passed over by the game. The first is the plane as a whole
+// a scene's track has looked up a part to move: eax is the part, esi its number in the track, ebx the track's player with the
+// plane's model. The game skips a part that is null. Number 0 is the whole plane and stays
 void Planes_ScenePart(X86Context& ctx, uint8_t* base) {
     if (!g_scene || !ctx.eax || !ctx.esi) return;
     const uint32_t model = Get<uint32_t>(base, ctx.ebx + 0x10);
     if (!model) return;
     for (size_t i = 0; i < std::size(kLoans); i++)
-        if (g_planes >> i & 1 && Starts(FileOf(base, model), kLoans[i].model)) ctx.eax = 0;
+        if (g_planes >> i & 1 && StartsWith(FileOf(base, model), kLoans[i].model)) ctx.eax = 0;
 }
-// a scene's track looks for the figure it moves: eax is the figure, its name is in a local variable. A track without one is
-// passed over by the game
+// a scene's track has looked up the figure to move: eax is the figure, its name is in a local variable. The game skips a track
+// whose figure is null
 void Planes_SceneFigure(X86Context& ctx, uint8_t* base) {
     if (!g_scene || !ctx.eax) return;
     const uint32_t name = Get<uint32_t>(base, ctx.esp + 0x18);
     if (name && Is(base + name, kNathan)) ctx.eax = 0;
 }
-// a scene gives the game a command, the text is the first argument: "Char_Nathan.show" would show him where he was left
+// a scene sends the game a command, its text is the first argument. Those for Nathan ("Char_Nathan.show") are emptied
 void Planes_SceneCommand(X86Context& ctx, uint8_t* base) {
     if (!g_scene) return;
     const uint32_t text = Get<uint32_t>(base, ctx.esp);
-    if (!text || !Starts(base + text, kNathan) || base[text + std::strlen(kNathan)] != '.') return;
+    if (!text || !StartsWith(base + text, kNathan) || base[text + std::strlen(kNathan)] != '.') return;
     const uint32_t none = kNoText;
     std::memcpy(base + ctx.esp, &none, sizeof none);
 }

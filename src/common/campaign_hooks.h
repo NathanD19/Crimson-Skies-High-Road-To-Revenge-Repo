@@ -16,6 +16,10 @@ struct Place {
 // is the place as in the known versions of the program; where: its address in this one
 bool Holds(const std::vector<uint8_t>& xbe, const Place& place, uint32_t& where);
 
+// a text in the game's memory against ASCII text, ignoring case
+bool StartsWith(const uint8_t* s, const char* text);
+bool Is(const uint8_t* s, const char* text);
+
 // is every place that is changed as in the known versions of the program, on its own or with the title update merged in
 bool Fits(const std::vector<uint8_t>& xbe);
 // planes: one bit for each plane (campaign_build.h) that is there; each has a stand of its own

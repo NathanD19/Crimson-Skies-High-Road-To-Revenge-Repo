@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     campaign::Inputs in{Load(game / "ConfigNames.bin"), Load(game / "PandoraBridge.bin"), Load(game / "airplanes.zip"), Load(game / "data.zip"), {}};
     for (int i = 0; i < campaign::kPlanes; i++) in.packs[i] = Load(packs / ("content_pf_" + campaign::Lower(campaign::kPlaneNames[i]) + ".zip"));
     try {
-        campaign::Outputs made = campaign::Build(in, [](double done, const char* what) { return std::printf("%3.0f%% %s\n", done * 100, what) > 0; });
+        campaign::Outputs made = campaign::Build(in, [](double done, const char* what) { std::printf("%3.0f%% %s\n", done * 100, what); });
         std::filesystem::create_directories(out);
         Save(out / "PandoraBridge.bin", made.bridge);
         Save(out / "airplanes.zip", made.airplanes);

@@ -23,6 +23,7 @@
 #include "campaign_paint.h"
 #include "core/log.h"
 #include "dlc.h"
+#include "file_tools.h"
 #include "gpu/texturedumper.h"
 #include "kernel/disc.h"
 #include "kernel/kernel.h"
@@ -36,6 +37,7 @@ bool g_on = false;
 namespace {
 
 using campaign::Bytes;
+using file_tools::ReadFile;
 
 constexpr char kRecipe[] = "campaign planes 1";  // another value makes the files again
 
@@ -58,22 +60,6 @@ constexpr MadeFile kOutputs[] = {{"PandoraBridge.bin", &campaign::Outputs::bridg
                                  {"data.zip", &campaign::Outputs::data}};
 
 fs::path Folder() { return app::ExeDir() / "mods" / "campaign-planes"; }
-// as the runtime names it (sdk runtime/app/main.cpp)
-fs::path HardDisk() {
-    int n = app::Instance();
-    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
-}
-
-bool ReadFile(const fs::path& path, Bytes& out) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return false;
-    const std::streamoff size = f.tellg();
-    if (size < 0) return false;
-    out.resize(size_t(size));
-    f.seekg(0);
-    return size == 0 || !f.read(reinterpret_cast<char*>(out.data()), size).fail();
-}
-
 bool WriteFile(const fs::path& path, const void* data, size_t size) {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     f.write(static_cast<const char*>(data), std::streamsize(size));
@@ -105,17 +91,17 @@ Packs ReadPacks() {
 
 constexpr uint32_t kAll = (1u << campaign::kPlanes) - 1;
 
-std::string Names(uint32_t planes, const char* none) {
+std::string Names(uint32_t planes) {
     std::string s;
     for (int i = 0; i < campaign::kPlanes; i++)
         if (planes >> i & 1) s += (s.empty() ? "" : ", ") + std::string(campaign::kPlaneNames[i]);
-    return s.empty() ? none : s;
+    return s;
 }
 
 std::string LacksText(const Packs& p) {
     std::string s;
-    if (uint32_t missing = kAll & ~p.have & ~p.damaged) s = "Not imported: " + Names(missing, "") + ".";
-    if (p.damaged) s += (s.empty() ? "" : " ") + std::string("Damaged, import the DLC again: ") + Names(p.damaged, "") + ".";
+    if (uint32_t missing = kAll & ~p.have & ~p.damaged) s = "Not imported: " + Names(missing) + ".";
+    if (p.damaged) s += (s.empty() ? "" : " ") + std::string("Damaged, import the DLC again: ") + Names(p.damaged) + ".";
     return s;
 }
 
@@ -128,14 +114,14 @@ std::string Recipe(const Packs& packs) {
     return s + "\n";
 }
 
-// where the game was found at this start, after the launcher, and the settings' path then: each look reads and hashes the
-// game's program. Not kept where none was found, as the player may be asked for one yet
+// Finding the game means reading and hashing its program, so the result is kept: the settings' path and what was found
+// there. It is not kept when no game was found, because the player may still be asked for one.
 std::optional<std::pair<std::string, fs::path>> g_game;
 
 fs::path GamePath() {
     if (g_game && g_game->first == app::Get().game_path) return g_game->second;
-    // as the port itself looks for the game (GameSources and FindGame in the SDK's game_files.cpp): the settings' path, the
-    // assets folder where that is gone; in a folder the extracted game, then the first disc image that the port runs
+    // the same order as GameSources and FindGame in the SDK's game_files.cpp: the settings' path, or the assets folder when
+    // that is gone. In a folder: the extracted game, then the first disc image that the port can run
     fs::path path = fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
     std::error_code ec;
     if (path.empty() || !fs::exists(path, ec)) path = app::DefaultGamePath();
@@ -151,8 +137,8 @@ fs::path GamePath() {
     return images.empty() || fs::exists(path / "default.xbe", ec) ? path : images.front();
 }
 
-// an extracted game may have been changed by hand since the files were made, and they would hide that. The sizes tell
-// without reading 100 MB at each start; with another one Make looks closer and says what is wrong
+// An extracted game may have been changed by hand since our files were made. Comparing sizes finds most changes without
+// reading 100 MB at each start. When a size differs, Make checks the SHA-1s and says what is wrong.
 bool SameGame() {
     fs::path path = GamePath();
     std::error_code ec;
@@ -178,22 +164,24 @@ bool Ready(const std::string& recipe) {
     return SameGame() && ReadText(Folder() / "done.txt") == done;
 }
 
-// a folder's files, and done.txt saying they are whole; beside it first, so a run that stops leaves no half set. The files of
-// an earlier one are never written to: the emulated hard disk may hold them under a second name
+struct TempFolder {  // removed at the end of the scope
+    fs::path path;
+    ~TempFolder() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+// Writes the files and done.txt to a temporary folder and then renames it, so an interrupted run leaves no half set. The old
+// files are never overwritten, because the emulated hard disk may have hard links to them.
 void PutInPlace(const fs::path& folder, const std::vector<std::pair<std::string, const Bytes*>>& files, const std::string& done,
                 const std::function<void(const fs::path&)>& more = {}) {
     fs::path temp = folder;
     temp += "-" + std::to_string(GetCurrentProcessId()) + ".tmp";
-    struct Clean {
-        const fs::path& path;
-        ~Clean() {
-            std::error_code ec;
-            fs::remove_all(path, ec);
-        }
-    } clean{temp};
+    const TempFolder remove_at_end{temp};
     std::error_code ec;
     fs::remove_all(temp, ec);
-    // what runs that were ended halfway left; an hour, as another copy of the game may be at it
+    // leftovers of interrupted runs. Newer than an hour they may belong to another copy of the game that is still writing
     for (const auto& e : fs::directory_iterator(folder.parent_path(), ec)) {
         const std::wstring name = e.path().filename().wstring(), own = folder.filename().wstring() + L"-";
         std::error_code gone;
@@ -300,17 +288,17 @@ void Make(Packs& packs, const std::string& recipe, const kernel::Disc* disc, con
     });
 }
 
-// ---- the game keeps copies of the disc's files on its cache drive and may use them again. Whenever other files are in
-// use than at the last start they go; with them goes the state of a mission left in the middle, which was made with them.
-// No save is there
+// ---- switching. The game keeps copies of the disc's files on its cache drive and may use them again, so the cache is cleared
+// whenever the files in use differ from the last start. The state of an unfinished mission was made with the old files and is
+// deleted too. Saves are kept elsewhere.
 
 bool Switch(const std::string& now) {
-    fs::path stamp = HardDisk() / "campaign-planes.txt";
+    fs::path stamp = dlc::HddFolder() / "campaign-planes.txt";
     std::error_code ec;
     if (ReadText(stamp) == now) return true;
     bool gone = true;
     for (const char* name : {"data.zip", "Pandorabridge.bin", "cache_good.txt", "dvdcontent.bin", "checkpoint.dat"}) {
-        fs::remove(HardDisk() / "Z" / name, ec);
+        fs::remove(dlc::HddFolder() / "Z" / name, ec);
         gone = gone && !ec;
     }
     if (!gone) {
@@ -320,7 +308,7 @@ bool Switch(const std::string& now) {
     if (now.empty()) {
         fs::remove(stamp, ec);
     } else {
-        fs::create_directories(HardDisk(), ec);
+        fs::create_directories(dlc::HddFolder(), ec);
         if (!WriteFile(stamp, now.data(), now.size())) return false;
     }
     LOGR("campaign planes: other files than at the last start, the game's cache is cleared");
@@ -332,7 +320,7 @@ bool On() {
     return std::wcsstr(cmd, L"--no-campaign-planes") ? false : std::wcsstr(cmd, L"--campaign-planes") ? true : g_on;
 }
 
-// why the planes stay out, on screen and in the log; the game goes on without them
+// tells the player and the log why the planes are left out; the game starts without them
 void Without(const std::string& why) {
     LOGE("campaign planes: off, %s", why.c_str());
     app::PostNote("The campaign planes mod is off: " + why);
@@ -355,19 +343,13 @@ bool MakePaint(const std::function<bool(const fs::path&, const fs::path&)>& upsc
         const std::string recipe = Recipe(packs);
         std::unique_ptr<kernel::Disc> disc = OpenGame(why);
         if (!why.empty()) return false;
-        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) { return true; });
+        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) {});
         Bytes game, made;
         if (!ReadGame(disc.get(), "airplanes.zip", game) || !ReadFile(Folder() / "airplanes.zip", made)) throw std::runtime_error("airplanes.zip could not be read");
         const campaign::Paints paints = campaign::FindPaints(game, made);
 
         const fs::path ai = AiPaintMark().parent_path(), work = ai.parent_path() / ("planes-work-" + std::to_string(GetCurrentProcessId()));
-        struct Clean {
-            const fs::path& path;
-            ~Clean() {
-                std::error_code ec;
-                fs::remove_all(path, ec);
-            }
-        } clean{work};
+        const TempFolder remove_at_end{work};
         std::error_code ec;
         for (const fs::path& dir : {ai, work / "in", work / "up"}) fs::create_directories(dir, ec);
         Com com;
@@ -401,21 +383,20 @@ bool MakePaint(const std::function<bool(const fs::path&, const fs::path&)>& upsc
     }
 }
 
-// With the DLC on the game reads the title update's archive after its own, and that has a list of starting values too: a
-// new game would own none of the planes. So the update's archive is made again as well. dlc::Prepare puts this folder on the
-// emulated hard disk in place of the imported one, which stays as it is; done.txt has the form it asks for. The folder
-// is kept with the option off, as that is how dlc::Prepare knows its files again. The game starts again at each mission, so
-// a copy that is whole and was made from the same files is not made again: UpdateMark has what it was made from, then done.txt
+// ---- the title update. Its archive has its own list of starting values, which replaces the disc's while the DLC is on, and a
+// new game would then own none of the planes. So a changed copy of that archive is made too, and dlc::Prepare puts the copy
+// on the emulated hard disk instead of the imported one.
+// The program restarts for each mission, so a good copy is reused. UpdateMark holds what it was made from.
 constexpr char kUpdateRecipe[] = "update 1\n";  // another value makes the copy again
 
-// beside the three files: dlc::Prepare puts what is in the copy's own folder on the emulated hard disk
+// not in the copy's own folder: everything in there goes onto the emulated hard disk
 fs::path UpdateMark() { return Folder() / "update.txt"; }
 
 std::string UpdateDone(const Bytes& imported, const Bytes& meta, const Bytes& zip) {
     return "update " + app::Sha1(imported) + "\ncontentmeta.xbx " + app::Sha1(meta) + "\nautoupdate.zip " + app::Sha1(zip) + "\n";
 }
 
-// the two files are read and hashed: one that was changed or damaged fits neither text
+// hashes both files, so a changed or damaged one is noticed
 bool UpdateReady(const fs::path& folder, const std::string& recipe, const Bytes& imported) {
     Bytes zip, meta;
     if (!ReadFile(folder / "autoupdate.zip", zip) || !ReadFile(folder / "contentmeta.xbx", meta)) return false;
@@ -439,9 +420,9 @@ void PrepareUpdate() {
         std::unique_ptr<kernel::Disc> disc = OpenGame(why);
         // without the game's names nothing can be made; Prepare tells the player why
         if (!why.empty() || !ReadGame(disc.get(), kInputs[0].name, names) || app::Sha1(names) != kInputs[0].sha1) return;
-        // the three files first: where they can't be made the planes stay out, and the update must be the plain one then
+        // the three files first: if they can't be made the planes are left out, and the update must stay unchanged
         const std::string recipe = Recipe(packs);
-        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) { return true; });
+        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) {});
         const fs::path folder = app::ExeDir() / "mods" / "campaign-planes-update";
         if (!UpdateReady(folder, recipe, meta)) {
             const Bytes imported = meta, made = campaign::BuildUpdate(names, zip, have);
@@ -464,7 +445,7 @@ void Prepare(const Bytes& xbe) {
         if (On()) {
             Packs packs = ReadPacks();
             if (packs.damaged) {
-                const std::string names = Names(packs.damaged, "");
+                const std::string names = Names(packs.damaged);
                 LOGE("campaign planes: damaged and left out: %s", names.c_str());
                 if (packs.have) app::PostNote("Damaged, so not in the campaign: " + names + ". Import the DLC again.");
             }
@@ -478,7 +459,7 @@ void Prepare(const Bytes& xbe) {
                 if (!Ready(recipe)) {
                     LOGR("campaign planes: making the files");
                     try {
-                        Make(packs, recipe, kernel::MountedDisc(), [](double, const char*) { return true; });
+                        Make(packs, recipe, kernel::MountedDisc(), [](double, const char*) {});
                     } catch (const std::exception& e) {
                         why = std::string(e.what()) + ".";
                         planes = 0;
@@ -493,7 +474,7 @@ void Prepare(const Bytes& xbe) {
         if (planes) {
             for (const MadeFile& f : kOutputs) kernel::OverlayFile(f.name, (Folder() / f.name).string());
             gpu::texturedumper::AddFolder(Folder() / kPaint);
-            LOGR("campaign planes: on (%s)", Names(planes, "").c_str());
+            LOGR("campaign planes: on (%s)", Names(planes).c_str());
         } else if (!why.empty()) {
             Without(why);
         }
@@ -515,7 +496,6 @@ int Run(const std::string& game) {
     auto say = [](double done, const char* text) {
         std::printf("progress %.3f %s\n", done, text);
         std::fflush(stdout);
-        return true;
     };
     std::string why;
     try {
@@ -536,7 +516,7 @@ int Run(const std::string& game) {
             std::string named = std::exchange(app::Get().game_path, game);
             app::Save();
             app::Get().game_path = named;
-            std::string text = "Campaign planes: " + Names(have, "") + ".";
+            std::string text = "Campaign planes: " + Names(have) + ".";
             if (std::string lacks = LacksText(packs); !lacks.empty()) text += " " + lacks;
             say(1, text.c_str());
             return 0;

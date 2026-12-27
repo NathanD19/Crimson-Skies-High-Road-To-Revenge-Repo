@@ -204,6 +204,12 @@ const Record& Need(const Records& records, std::string_view name) {
 
 // ---- textures
 
+double Cubic(double x) {
+    x = std::fabs(x);
+    if (x < 1) return (1.5 * x - 2.5) * x * x + 1;
+    return x < 2 ? ((-.5 * x + 2.5) * x - 4) * x + 2 : 0;
+}
+
 namespace {
 
 constexpr size_t kHead = 11;
@@ -238,83 +244,131 @@ int Palette(uint16_t a, uint16_t b, bool four, Colour out[4]) {
     return four ? 4 : 3;
 }
 
-// the colour half of a block: the ends of the line through the colours, moved once to where the choices fit best
-void EncodeColour(const uint8_t px[16][4], bool clear_allowed, uint8_t out[8]) {
-    bool clear[16], any = false;
+using Tone = std::array<double, 3>;
+struct Line {
+    Tone from, to;
+};
+
+// the line along which a block's colours differ most, from the first colour on it to the last. Clear pixels don't count
+Line MainLine(const uint8_t px[16][4], const bool clear[16]) {
     int n = 0;
-    std::array<double, 3> mean{};
+    Tone mean{};
     for (int i = 0; i < 16; i++) {
-        clear[i] = clear_allowed && px[i][3] < 128;
-        any |= clear[i];
         if (clear[i]) continue;
         n++;
         for (size_t k = 0; k < 3; k++) mean[k] += px[i][k];
     }
-    uint16_t ends[2] = {0, 0};
-    uint32_t picks = 0xFFFFFFFF;
-    if (n) {
-        for (double& v : mean) v /= n;
-        double spread[3][3] = {};
-        for (int i = 0; i < 16; i++)
-            if (!clear[i])
-                for (size_t a = 0; a < 3; a++)
-                    for (size_t b = 0; b < 3; b++) spread[a][b] += (px[i][a] - mean[a]) * (px[i][b] - mean[b]);
-        std::array<double, 3> axis{.577, .577, .577};
-        for (int turn = 0; turn < 8; turn++) {
-            std::array<double, 3> next{};
-            for (size_t a = 0; a < 3; a++)
-                for (size_t b = 0; b < 3; b++) next[a] += spread[a][b] * axis[b];
-            double size = std::sqrt(next[0] * next[0] + next[1] * next[1] + next[2] * next[2]);
-            if (size < 1e-9) break;
-            for (double& v : next) v /= size;
-            axis = next;
-        }
-        double low = 1e9, high = -1e9;
-        for (int i = 0; i < 16; i++) {
-            if (clear[i]) continue;
-            double t = 0;
-            for (size_t k = 0; k < 3; k++) t += (px[i][k] - mean[k]) * axis[k];
-            low = std::min(low, t);
-            high = std::max(high, t);
-        }
-        std::array<double, 3> from, to;
-        for (size_t k = 0; k < 3; k++) from[k] = mean[k] + axis[k] * high, to[k] = mean[k] + axis[k] * low;
-        long best = -1;
-        for (int turn = 0; turn < 3; turn++) {
-            uint16_t a = Pack(from), b = Pack(to);
-            // a > b says four colours, a <= b three and nothing
-            bool four = !any && a != b;
-            if (four ? a < b : a > b) std::swap(a, b), std::swap(from, to);
-            Colour shown[4];
-            int count = Palette(a, b, four, shown);
-            uint32_t now = 0;
-            long miss = 0;
-            static const double share[2][4] = {{1, 0, .5, 0}, {1, 0, 2 / 3., 1 / 3.}};
-            double aa = 0, ab = 0, bb = 0;
-            std::array<double, 3> ax{}, bx{};
-            for (int i = 0; i < 16; i++) {
-                int pick = 3;
-                if (!clear[i]) {
-                    long least = 1L << 30;
-                    for (int c = 0; c < count; c++) {
-                        long d = 0;
-                        for (size_t k = 0; k < 3; k++) d += long(px[i][k] - shown[c][k]) * (px[i][k] - shown[c][k]);
-                        if (d < least) least = d, pick = c;
-                    }
-                    miss += least;
-                    double p = share[four][pick], q = 1 - p;
-                    aa += p * p, ab += p * q, bb += q * q;
-                    for (size_t k = 0; k < 3; k++) ax[k] += p * px[i][k], bx[k] += q * px[i][k];
-                }
-                now |= uint32_t(pick) << 2 * i;
+    for (double& v : mean) v /= n;
+
+    double spread[3][3] = {};  // how the three colours vary together
+    for (int i = 0; i < 16; i++) {
+        if (clear[i]) continue;
+        for (size_t a = 0; a < 3; a++)
+            for (size_t b = 0; b < 3; b++) spread[a][b] += (px[i][a] - mean[a]) * (px[i][b] - mean[b]);
+    }
+    Tone axis{.577, .577, .577};
+    for (int turn = 0; turn < 8; turn++) {  // each multiplication turns the axis closer to the main direction
+        Tone next{};
+        for (size_t a = 0; a < 3; a++)
+            for (size_t b = 0; b < 3; b++) next[a] += spread[a][b] * axis[b];
+        double size = std::sqrt(next[0] * next[0] + next[1] * next[1] + next[2] * next[2]);
+        if (size < 1e-9) break;
+        for (double& v : next) v /= size;
+        axis = next;
+    }
+
+    double low = 1e9, high = -1e9;
+    for (int i = 0; i < 16; i++) {
+        if (clear[i]) continue;
+        double t = 0;
+        for (size_t k = 0; k < 3; k++) t += (px[i][k] - mean[k]) * axis[k];
+        low = std::min(low, t);
+        high = std::max(high, t);
+    }
+    Line line;
+    for (size_t k = 0; k < 3; k++) {
+        line.from[k] = mean[k] + axis[k] * high;
+        line.to[k] = mean[k] + axis[k] * low;
+    }
+    return line;
+}
+
+struct Fit {
+    uint32_t picks = 0;             // two bits for each pixel
+    long miss = 0;                  // the squared error of all pixels
+    double aa = 0, ab = 0, bb = 0;  // sums for the least squares fit in Refit
+    Tone ax{}, bx{};
+};
+
+// the nearest of the block's colours for each pixel
+Fit PickColours(const uint8_t px[16][4], const bool clear[16], const Colour shown[4], int count, bool four) {
+    static const double share[2][4] = {{1, 0, .5, 0}, {1, 0, 2 / 3., 1 / 3.}};  // of the first end in each colour
+    Fit fit;
+    for (int i = 0; i < 16; i++) {
+        int pick = 3;
+        if (!clear[i]) {
+            long least = 1L << 30;
+            for (int c = 0; c < count; c++) {
+                long d = 0;
+                for (size_t k = 0; k < 3; k++) d += long(px[i][k] - shown[c][k]) * (px[i][k] - shown[c][k]);
+                if (d >= least) continue;
+                least = d;
+                pick = c;
             }
-            if (best < 0 || miss < best) best = miss, ends[0] = a, ends[1] = b, picks = now;
-            double det = aa * bb - ab * ab;
-            if (std::fabs(det) < 1e-9) break;
+            fit.miss += least;
+            const double p = share[four][pick], q = 1 - p;
+            fit.aa += p * p;
+            fit.ab += p * q;
+            fit.bb += q * q;
             for (size_t k = 0; k < 3; k++) {
-                from[k] = std::clamp((ax[k] * bb - bx[k] * ab) / det, 0., 255.);
-                to[k] = std::clamp((bx[k] * aa - ax[k] * ab) / det, 0., 255.);
+                fit.ax[k] += p * px[i][k];
+                fit.bx[k] += q * px[i][k];
             }
+        }
+        fit.picks |= uint32_t(pick) << 2 * i;
+    }
+    return fit;
+}
+
+// moves the ends to where the picked colours come out closest; false when the picks don't say where
+bool Refit(const Fit& fit, Line& line) {
+    const double det = fit.aa * fit.bb - fit.ab * fit.ab;
+    if (std::fabs(det) < 1e-9) return false;
+    for (size_t k = 0; k < 3; k++) {
+        line.from[k] = std::clamp((fit.ax[k] * fit.bb - fit.bx[k] * fit.ab) / det, 0., 255.);
+        line.to[k] = std::clamp((fit.bx[k] * fit.aa - fit.ax[k] * fit.ab) / det, 0., 255.);
+    }
+    return true;
+}
+
+// the colour half of a block: two end colours and a pick for each pixel, the best of three rounds
+void EncodeColour(const uint8_t px[16][4], bool clear_allowed, uint8_t out[8]) {
+    bool clear[16];
+    for (int i = 0; i < 16; i++) clear[i] = clear_allowed && px[i][3] < 128;
+    const auto cleared = std::count(clear, clear + 16, true);
+    uint16_t ends[2] = {0, 0};
+    uint32_t picks = 0xFFFFFFFF;  // all clear
+    if (cleared < 16) {
+        Line line = MainLine(px, clear);
+        long best = -1;
+        for (int round = 0; round < 3; round++) {
+            uint16_t a = Pack(line.from), b = Pack(line.to);
+            // the order of the ends says which kind of block it is: a > b has four colours, a <= b three and clear
+            const bool four = !cleared && a != b;
+            if (four ? a < b : a > b) {
+                std::swap(a, b);
+                std::swap(line.from, line.to);
+            }
+            Colour shown[4];
+            const int count = Palette(a, b, four, shown);
+            const Fit fit = PickColours(px, clear, shown, count, four);
+            if (best < 0 || fit.miss < best) {
+                best = fit.miss;
+                ends[0] = a;
+                ends[1] = b;
+                picks = fit.picks;
+            }
+            if (!Refit(fit, line)) break;
         }
     }
     std::memcpy(out, ends, 4);

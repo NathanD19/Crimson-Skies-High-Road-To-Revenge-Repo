@@ -1,6 +1,6 @@
 #pragma once
-// A mod, not a part of the DLC: the downloadable planes in the campaign. The Fury, Firebrand, Hellhound and Vampire of the imported DLC (dlc.h), each
-// with an upgrade and a stand of its own in the hangar. docs/campaign-planes.md says what is the download's and what is not.
+// A mod, not part of the DLC: the Fury, Firebrand, Hellhound and Vampire of the imported DLC (dlc.h) in the campaign, each
+// with an upgrade and its own stand in the hangar. docs/campaign-planes.md says what is official and what is the mod's.
 //  - With campaign_planes = true the game reads three of its data files, made again with the planes in them, from
 //    mods\campaign-planes in place of the disc's. They are made at the start of the game when they are missing or when the
 //    imported packs changed: a second or two, 112 MB. The disc and default.xbe are never written.
