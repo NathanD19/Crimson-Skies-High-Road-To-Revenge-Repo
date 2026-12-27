@@ -207,7 +207,7 @@ Bytes AddSections(const Merged& m) {
     const uint32_t end = Get(b, 0x108), room = 2 * kSectionBytes;
     const char names[] = ".updt\0.updd";  // and the closing zero
     const uint32_t name_at = end + room, counts = (name_at + uint32_t(sizeof names) + 3) & ~3u;
-    if (tail > end || counts + 8 > kHeaderPage || b.size() < kHeaderPage) Fail("the program's header has no room");
+    if (end > kHeaderPage || tail > end || counts + 8 > kHeaderPage || b.size() < kHeaderPage) Fail("the program's header has no room");
     for (uint32_t i = end; i < kHeaderPage; i++)
         if (b[i]) Fail("the program's header has no room");
     auto shift = [&](uint32_t at) {

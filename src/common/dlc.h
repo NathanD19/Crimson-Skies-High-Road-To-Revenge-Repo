@@ -2,8 +2,8 @@
 // The game's downloadable content (issue #27), from the player's own copy of the downloads: eight packs (four planes, three
 // maps, two modes) and the title update that taught the game the planes and modes. The port has none of it and never
 // fetches it. docs/dlc-import.md has the formats and what was tested.
-//  - Import checks every file against the pack's own list and keeps the packs in dlc\installed, signed for this port's
-//    emulated Xbox hard disk (a console signs them for its own disk in the same way).
+//  - Import takes only the files as they were published, by known SHA-1s, and keeps the packs in dlc\installed, signed for
+//    this port's emulated Xbox hard disk (a console signs them for its own disk in the same way).
 //  - With dlc = true they are put on the emulated hard disk at each start, and the update's changes are merged into the
 //    game's program (xbe_merge.h) before it is translated. With dlc = false, the default, both are taken away again and
 //    the game is as on the disc.
@@ -38,8 +38,9 @@ Result Import(const std::filesystem::path& source);
 bool Wanted();  // --import-dlc on the command line
 int Run();      // the process exit code
 
-void Prepare();                           // at a start, after the launcher: the packs onto the hard disk, or off it
+// at a start, after the launcher, in this order
 void Program(std::vector<uint8_t>& xbe);  // the game's program before it is translated: the update merged in
+bool Prepare();  // the packs and the update's data onto the hard disk, or off it. False: use the program as it was before
 
 // the launcher's row
 bool Start(const std::filesystem::path& source);  // imports on a worker thread; false when one is running

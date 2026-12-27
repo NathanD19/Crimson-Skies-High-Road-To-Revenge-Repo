@@ -55,20 +55,27 @@ void Startup() {
     save_job::Defer();  // before the steps below, which may end the program
     // --import-dlc: the DLC import, no game; first, as the setup step may have more to do, and as it saves the settings,
     // where the game of --game does not belong
+    int failed = 0;
     if (dlc::Wanted()) {
-        int rc = dlc::Run();
+        failed = dlc::Run();
         const wchar_t* cmd = GetCommandLineW();
-        bool more = std::wcsstr(cmd, L"--import-store") || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
-        if (rc || !more) std::exit(rc);
+        const bool more = store_job::Wanted() || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
+        if (!more) std::exit(failed);  // the other steps do not need the DLC
     }
     bool named = GameArgument();
-    if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
+    if (store_job::Wanted()) std::exit(store_job::Run() || failed);  // --import-store: the Xbox Store conversion alone, no game
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
-    if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
+    if (ai_movies::Wanted()) std::exit(ai_movies::Run() || failed);  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);
-    dlc::Prepare();  // the DLC onto the emulated hard disk, or off it
     frame_rate::Init();
+}
+
+// the game's program before it is translated: with the DLC on, the title update merged in, if its data is there too
+void Program(std::vector<uint8_t>& xbe) {
+    const std::vector<uint8_t> before = xbe;
+    dlc::Program(xbe);
+    if (!dlc::Prepare()) xbe = before;
 }
 
 // window messages: the quit box first, then the 3D keys (some are Ctrl with a key of the others), the FPS overlay's
@@ -166,5 +173,5 @@ const app::GameInfo app::kGame = {
     .releases = {{"default.xbe", "65f5d29d6ea165fdee110790040a569ca2aa6a5f"},
                  {"default.xbe", "05f06eee9c6d494a94cf8739db9501ad1eba7e0b"}},
     .version = CS_VERSION,  // the log's first line
-    .program = dlc::Program,  // the title update merged into the xbe, with the DLC on
+    .program = Program,
 };
