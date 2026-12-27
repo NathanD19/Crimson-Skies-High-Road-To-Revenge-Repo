@@ -92,7 +92,8 @@ What is still different from a version without the mod:
    in the disc's program and in the one with the title update merged in, for up to 14. `default.xbe` is not changed, so
    switching the option does not translate the game again.
 4. The title update brings its own `game.db`, with a new campaign's starting values, which wins over the disc's. With the DLC on as well, a copy
-   of the update's archive with the four planes in it is made in `mods\campaign-planes-update\` and used in its place.
+   of the update's archive with the four planes in it is made in `mods\campaign-planes-update\` and used in its place. It is made again
+   when it is damaged or the update or the packs are others (SHA-1s, checked at each start); `mods\campaign-planes\update.txt` has them.
 5. Finer paint: the downloads' skins are 256 x 256, the game's own campaign planes have 512 x 512. `campaign_paint.cpp` makes them 1024 x 1024
    and draws the small hand of cards anew from the Devastator's. They are drawn as a texture pack is, below the player's own pack
    (`textures\replacement`) and the AI one. **AI textures** makes better ones with Real-ESRGAN, in `textures\ai\`.

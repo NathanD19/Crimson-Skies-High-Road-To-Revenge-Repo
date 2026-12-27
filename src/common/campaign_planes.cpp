@@ -64,10 +64,13 @@ fs::path HardDisk() {
 }
 
 bool ReadFile(const fs::path& path, Bytes& out) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) return false;
-    out.assign(std::istreambuf_iterator<char>(f), {});
-    return !f.bad();
+    const std::streamoff size = f.tellg();
+    if (size < 0) return false;
+    out.resize(size_t(size));
+    f.seekg(0);
+    return size == 0 || !f.read(reinterpret_cast<char*>(out.data()), size).fail();
 }
 
 bool WriteFile(const fs::path& path, const void* data, size_t size) {
@@ -124,7 +127,12 @@ std::string Recipe(const Packs& packs) {
     return s + "\n";
 }
 
+// where the game was found at this start, after the launcher, and the settings' path then: each look reads and hashes the
+// game's program. Not kept where none was found, as the player may be asked for one yet
+std::optional<std::pair<std::string, fs::path>> g_game;
+
 fs::path GamePath() {
+    if (g_game && g_game->first == app::Get().game_path) return g_game->second;
     // as the port itself looks for the game (GameSources and FindGame in the SDK's game_files.cpp): the settings' path, the
     // assets folder where that is gone; in a folder the extracted game, then the first disc image that the port runs
     fs::path path = fs::path(reinterpret_cast<const char8_t*>(app::Get().game_path.c_str()));
@@ -395,10 +403,33 @@ bool MakePaint(const std::function<bool(const fs::path&, const fs::path&)>& upsc
 // With the DLC on the game reads the title update's archive after its own, and that has a list of starting values too: a
 // new game would own none of the planes. So the update's archive is made again as well. dlc::Prepare puts this folder on the
 // emulated hard disk in place of the imported one, which stays as it is; done.txt has the form it asks for. The folder
-// is kept with the option off, as that is how dlc::Prepare knows its files again
+// is kept with the option off, as that is how dlc::Prepare knows its files again. The game starts again at each mission, so
+// a copy that is whole and was made from the same files is not made again: UpdateMark has what it was made from, then done.txt
+constexpr char kUpdateRecipe[] = "update 1\n";  // another value makes the copy again
+
+// beside the three files: dlc::Prepare puts what is in the copy's own folder on the emulated hard disk
+fs::path UpdateMark() { return Folder() / "update.txt"; }
+
+std::string UpdateDone(const Bytes& imported, const Bytes& meta, const Bytes& zip) {
+    return "update " + app::Sha1(imported) + "\ncontentmeta.xbx " + app::Sha1(meta) + "\nautoupdate.zip " + app::Sha1(zip) + "\n";
+}
+
+// the two files are read and hashed: one that was changed or damaged fits neither text
+bool UpdateReady(const fs::path& folder, const std::string& recipe, const Bytes& imported) {
+    Bytes zip, meta;
+    if (!ReadFile(folder / "autoupdate.zip", zip) || !ReadFile(folder / "contentmeta.xbx", meta)) return false;
+    const std::string done = UpdateDone(imported, meta, zip);
+    return ReadText(folder / "done.txt") == done && ReadText(UpdateMark()) == kUpdateRecipe + recipe + done;
+}
+
 void PrepareUpdate() {
-    if (!On() || !dlc::On()) return;
+    if (!On()) return;
     try {
+        const fs::path game = GamePath();
+        std::error_code ec;
+        const bool folder_of_game = fs::is_directory(game, ec);
+        if (app::ProbeGame(folder_of_game ? game / "default.xbe" : game) == app::GameProbe::Match) g_game.emplace(app::Get().game_path, game);
+        if (!dlc::On()) return;
         Bytes zip, meta, names;
         Packs packs = ReadPacks();
         const uint32_t have = packs.have;
@@ -408,16 +439,17 @@ void PrepareUpdate() {
         // without the game's names nothing can be made; Prepare tells the player why
         if (!why.empty() || !ReadGame(disc.get(), kInputs[0].name, names) || app::Sha1(names) != kInputs[0].sha1) return;
         // the three files first: where they can't be made the planes stay out, and the update must be the plain one then
-        if (const std::string recipe = Recipe(packs); !Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) { return true; });
-        const std::string source = "update " + app::Sha1(meta) + "\n";
-        const Bytes made = campaign::BuildUpdate(names, zip, have);
-        if (!dlc::Relist(meta, zip, made)) throw std::runtime_error("its list of files is not as expected");
-        const std::string done = source + "contentmeta.xbx " + app::Sha1(meta) + "\nautoupdate.zip " + app::Sha1(made) + "\n";
+        const std::string recipe = Recipe(packs);
+        if (!Ready(recipe)) Make(packs, recipe, disc.get(), [](double, const char*) { return true; });
         const fs::path folder = app::ExeDir() / "mods" / "campaign-planes-update";
-        Bytes old_zip, old_meta;
-        if (ReadText(folder / "done.txt") != done || !ReadFile(folder / "autoupdate.zip", old_zip) || old_zip != made ||
-            !ReadFile(folder / "contentmeta.xbx", old_meta) || old_meta != meta)
+        if (!UpdateReady(folder, recipe, meta)) {
+            const Bytes imported = meta, made = campaign::BuildUpdate(names, zip, have);
+            if (!dlc::Relist(meta, zip, made)) throw std::runtime_error("its list of files is not as expected");
+            const std::string done = UpdateDone(imported, meta, made), mark = kUpdateRecipe + recipe + done;
             PutInPlace(folder, {{"autoupdate.zip", &made}, {"contentmeta.xbx", &meta}}, done);
+            WriteFile(UpdateMark(), mark.data(), mark.size());  // without it the copy is made again at the next start
+            LOGR("campaign planes: the changed copy of the title update's data is made");
+        }
         dlc::g_update_copy = folder;
     } catch (const std::exception& e) {
         LOGE("campaign planes: the title update stays as it is: %s", e.what());
