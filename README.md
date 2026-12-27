@@ -250,6 +250,7 @@ sources. Tools in `tools/`: `extract_xiso.py` (disc images), `xbe_info.py` (exec
   Vulkan program is MIT, on Tencent's ncnn, BSD-3-Clause) and [FFmpeg](https://ffmpeg.org) (Gyan Doshi's Windows
   build), which make the AI cutscenes and textures on the player's PC; neither is shipped with the release.
 - NathanD19, for the Xbox save research, the Store save file list and testing the save import with a real Store save
+- NathanD19, for the downloadable content support and the campaign planes mod
   (issue #18), and the Australian Store copy (issue #24).
 - Built by Claude (Anthropic) with Claude Code, directed and play-tested by nacholuver1.
 
