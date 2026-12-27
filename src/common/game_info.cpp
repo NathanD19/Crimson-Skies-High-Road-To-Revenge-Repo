@@ -1,5 +1,7 @@
 #include "app/app.h"
 #include "ai_movies.h"
+#include "campaign_hooks.h"
+#include "campaign_planes.h"
 #include "cheats.h"
 #include "dlc.h"
 #include "feedback.h"
@@ -59,23 +61,44 @@ void Startup() {
     if (dlc::Wanted()) {
         failed = dlc::Run();
         const wchar_t* cmd = GetCommandLineW();
-        const bool more = store_job::Wanted() || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures");
+        const bool more = store_job::Wanted() || std::wcsstr(cmd, L"--ai-movies") || std::wcsstr(cmd, L"--ai-textures") ||
+                          campaign_planes::Wanted();
         if (!more) std::exit(failed);  // the other steps do not need the DLC
     }
+    const std::string own = app::Get().game_path;
     bool named = GameArgument();
-    if (store_job::Wanted()) std::exit(store_job::Run() || failed);  // --import-store: the Xbox Store conversion alone, no game
+    if (store_job::Wanted()) {  // --import-store: the Xbox Store conversion, no game; the planes after it, as they need one
+        int rc = store_job::Run();
+        if (!rc && campaign_planes::Wanted()) rc = campaign_planes::Run(own);
+        std::exit(rc || failed);
+    }
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
+    if (campaign_planes::Wanted()) {  // --prepare --campaign-planes: the planes' files, no game; it saves the settings too
+        failed |= campaign_planes::Run(own);
+        const wchar_t* cmd = GetCommandLineW();
+        if (!std::wcsstr(cmd, L"--ai-movies") && !std::wcsstr(cmd, L"--ai-textures")) std::exit(failed);
+    }
     if (ai_movies::Wanted()) std::exit(ai_movies::Run() || failed);  // the setup step (AI cutscenes) alone, no game
     updater::Cleanup();  // what an update left: the previous version's files
     if (launcher::Wanted() && !launcher::Run()) std::exit(0);
     frame_rate::Init();
 }
 
-// the game's program before it is translated: with the DLC on, the title update merged in, if its data is there too
+// the image in memory, before its entry point runs: a save import, then what the campaign planes set in it
+void Loaded() {
+    save_job::Loaded();
+    campaign_hooks::Loaded();
+}
+
+// The game's program before it is translated: with the DLC on, the title update merged in, if its data is there too. The
+// campaign planes check that program and may change the update's data, so all of it is decided before anything is used
 void Program(std::vector<uint8_t>& xbe) {
     const std::vector<uint8_t> before = xbe;
     dlc::Program(xbe);
-    if (!dlc::Prepare()) xbe = before;
+    campaign_planes::Prepare(xbe);
+    const bool good = dlc::Prepare();
+    if (!good) xbe = before;
+    campaign_planes::Start(good);
 }
 
 // window messages: the quit box first, then the 3D keys (some are Ctrl with a key of the others), the FPS overlay's
@@ -137,6 +160,7 @@ const app::GameInfo app::kGame = {
                 {"camera_sway", nullptr, &frame_rate::g_sway},  // turbulence sway of the camera, percent
                 {"launcher", &launcher::g_show, nullptr},     // the pre-game launcher
                 {"dlc", &dlc::g_on, nullptr},                 // the imported DLC: planes, maps and modes
+                {"campaign_planes", &campaign_planes::g_on, nullptr},  // the DLC's planes in the campaign
                 {"check_updates", &updater::g_check, nullptr},  // the launcher asks GitHub for a newer release
                 {"impulse_triggers", &feedback::g_triggers, nullptr},  // trigger motors follow the game's rumble
                 {"crash_rumble", &feedback::g_crash, nullptr},         // collisions held and faded
@@ -159,7 +183,7 @@ const app::GameInfo app::kGame = {
     .load = LoadMore,                      // reads more from the settings file's toml::table
     .save = SaveMore,                      // writes more into it
     .init = Startup,                      // after the settings load, before the window and boot
-    .loaded = save_job::Loaded,           // image in memory, before its entry point runs: a save import
+    .loaded = Loaded,                     // image in memory, before its entry point runs
     .window = nullptr,                    // the game window is up
     .message = Message,      // window messages first; true takes one
     .ui = Ui,              // ImGui drawing each frame

@@ -1,5 +1,6 @@
 #include "dlc.h"
 
+#include "file_tools.h"
 #include "xbe_merge.h"
 
 #ifndef NOMINMAX
@@ -35,15 +36,19 @@ namespace fs = std::filesystem;
 namespace dlc {
 
 bool g_on = false;
+static fs::path g_update_copy;  // empty: the update as imported
 
 namespace {
 
+using file_tools::ReadFile;
+using file_tools::U32;
 using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t kTitle = 0x4D530021;
 constexpr char kMeta[] = "contentmeta.xbx";
 constexpr char kUpdateData[] = "autoupdate.zip";
 constexpr char kUpdateProgram[] = "default.xbe";
+constexpr char kCopyDone[] = "done.txt";  // in g_update_copy
 constexpr size_t kMaxFile = 64u << 20;   // the biggest pack file is 25 MB
 constexpr size_t kMaxMeta = 1u << 20;
 constexpr uint64_t kMaxTotal = 512u << 20;  // read in one import: the whole set is 88 MB
@@ -91,28 +96,7 @@ std::string Lower(std::string s) {
 }
 
 fs::path Store() { return app::ExeDir() / "dlc" / "installed"; }
-// as the runtime names it (sdk runtime/app/main.cpp)
-fs::path HddFolder() {
-    int n = app::Instance();
-    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
-}
 fs::path HardDisk() { return HddFolder() / "E" / "TDATA" / "4d530021"; }
-
-uint32_t U32(const Bytes& b, size_t at) {
-    uint32_t v = 0;
-    if (at <= b.size() && b.size() - at >= 4) std::memcpy(&v, b.data() + at, 4);
-    return v;
-}
-
-bool ReadFile(const fs::path& path, Bytes& out) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return false;
-    const std::streamoff size = f.tellg();
-    if (size < 0) return false;
-    out.resize(size_t(size));
-    f.seekg(0);
-    return size == 0 || !f.read(reinterpret_cast<char*>(out.data()), size).fail();
-}
 
 // beside its final name first, so a stopped run leaves no half file under it
 bool WriteFile(const fs::path& path, const Bytes& data) {
@@ -506,22 +490,40 @@ bool Ours(const fs::path& from, const fs::path& to, const std::string& id, const
 
 bool UpdateIsOurs() { return Ours(Store() / "u", HardDisk() / "$u", "", ReadNote(UpdateNote())); }
 
+// done.txt, three lines: the imported contentmeta.xbx the copy was made from, and the copy's two files
+bool CopyFits(const fs::path& copy) {
+    Bytes done;
+    if (!ReadFile(copy / kCopyDone, done)) {
+        LOGR("dlc: no finished copy of the title update's data in %s", Utf8(copy).c_str());
+        return false;
+    }
+    std::string want = "update " + FileSha1(Store() / "u" / kMeta) + "\n" + kMeta + " " + FileSha1(copy / kMeta) + "\n" +
+                       kUpdateData + " " + FileSha1(copy / kUpdateData) + "\n";
+    if (std::string(done.begin(), done.end()) == want && Signed(copy / kMeta)) return true;
+    LOGR("dlc: the copy of the title update's data in %s does not match", Utf8(copy).c_str());
+    return false;
+}
+
 void TakeUpdateAway() {
     if (!UpdateIsOurs() || TakeAway(Store() / "u", HardDisk() / "$u")) WriteNote(UpdateNote(), "");
 }
 
 // is the update's data on the hard disk, as the merged program needs it
 bool PlaceUpdate() {
-    const fs::path from = Store() / "u", to = HardDisk() / "$u";
+    const fs::path from = g_update_copy.empty() ? Store() / "u" : g_update_copy, to = HardDisk() / "$u";
+    Meta meta;
     if (!UpdateIsOurs()) {
-        Meta meta;
         const bool good = Whole(to, meta) && meta.list == kUpdateList && Signed(to / kMeta);
         LOGR("dlc: the title update's data on the hard disk was not put there by the port and stays%s", good ? "" : ", but it is not usable");
         return good;
     }
     const std::string sha1 = FileSha1(from / kMeta);
     if (sha1 != FileSha1(to / kMeta) && !TakeAway(from, to)) return false;
-    return WriteNote(UpdateNote(), sha1) && Place(from, to, kUpdateList);
+    // a copy was checked by UseUpdateCopy, and has a list of its own
+    if (!g_update_copy.empty() && !(ReadFile(from / kMeta, meta.b) && meta.Parse())) return false;
+    if (!WriteNote(UpdateNote(), sha1) || !Place(from, to, g_update_copy.empty() ? kUpdateList : meta.list)) return false;
+    LOGR("dlc: the title update's data is %s", g_update_copy.empty() ? "as imported" : "the changed copy");
+    return true;
 }
 
 void PlacePacks(bool on) {
@@ -549,11 +551,6 @@ void PlacePacks(bool on) {
     WriteNote(PacksNote(), note);
 }
 
-bool On() {
-    static const bool on = Argument(L"--no-dlc") ? false : Argument(L"--dlc") ? true : g_on;
-    return on;
-}
-
 std::mutex g_mu;  // g_result
 std::optional<Result> g_result;
 std::atomic<bool> g_running{false};
@@ -562,6 +559,12 @@ std::thread g_thread;
 std::string Count(int n, const char* one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
 
 }  // namespace
+
+// as the runtime names it (sdk runtime/app/main.cpp)
+fs::path HddFolder() {
+    int n = app::Instance();
+    return app::ExeDir() / (n > 1 ? L"hdd" + std::to_wstring(n) : std::wstring(L"hdd"));
+}
 
 std::string Installed::Text() const {
     std::string s;
@@ -641,7 +644,67 @@ Result Import(const fs::path& given) {
     return {true, text};
 }
 
-bool Wanted() { return Argument(L"--import-dlc").has_value(); }
+Result ImportGiven() {
+    fs::path source = Argument(L"--import-dlc").value_or(fs::path());
+    if (source.empty()) source = Argument(L"--dlc-files").value_or(fs::path());
+    if (source.empty()) source = InDlcFolder();
+    if (std::error_code ec; !fs::exists(source, ec))
+        return {false, "No downloaded content was found. Choose its .zip, or put it in the folder dlc beside the game."};
+    return Import(source);
+}
+
+Plane ReadPlane(const char* plane, Bytes& zip) {
+    for (const Pack& p : kPacks) {
+        if (p.kind != Kind::Plane || std::strcmp(p.name, plane) || !HasPack(p)) continue;
+        Meta meta;
+        fs::path dir = Store() / "c" / Hex(p.id);
+        const std::string name = "content_pf_" + Lower(plane) + ".zip";
+        bool whole = ReadFile(dir / kMeta, meta.b) && meta.Parse() && meta.list == p.list && ReadFile(dir / name, zip) && meta.Lists(name, zip);
+        if (!whole) zip.clear();
+        return whole ? Plane::Whole : Plane::Damaged;
+    }
+    return Plane::Missing;
+}
+
+bool ReadUpdate(Bytes& zip, Bytes& meta) {
+    Meta m;
+    if (!HasUpdate() || !ReadFile(Store() / "u" / kMeta, m.b) || !m.Parse() || m.list != kUpdateList ||
+        !ReadFile(Store() / "u" / kUpdateData, zip) ||
+        !m.Lists(kUpdateData, zip))
+        return false;
+    meta = m.b;
+    return true;
+}
+
+bool Relist(Bytes& meta, const Bytes& old_file, const Bytes& new_file) {
+    Meta m;
+    m.b = meta;
+    if (!m.Parse()) return false;
+    uint8_t was[20], now[20];
+    Meta::Digest(old_file.data(), old_file.size(), was);
+    Meta::Digest(new_file.data(), new_file.size(), now);
+    uint32_t at = U32(m.b, kFileList), size = U32(m.b, kFileList + 4);
+    auto from = m.b.begin() + at, to = from + size;
+    auto digest = std::search(from, to, std::begin(was), std::end(was));
+    if (digest == to) return false;
+    std::copy(std::begin(now), std::end(now), digest);
+    const uint32_t was_size = uint32_t(old_file.size()), now_size = uint32_t(new_file.size());
+    for (uint32_t i = at; i + 4 <= at + size; i++)  // the size, listed twice
+        if (U32(m.b, i) == was_size) std::memcpy(&m.b[i], &now_size, 4), i += 3;
+    Meta::Digest(m.b.data() + at, size, &m.b[kFileList + 8]);
+    m.Sign();
+    meta = m.b;
+    return true;
+}
+
+bool On() {
+    static const bool on = Argument(L"--no-dlc") ? false : Argument(L"--dlc") ? true : g_on;
+    return on;
+}
+
+bool HasArgument(const wchar_t* flag) { return Argument(flag).has_value(); }
+
+bool Wanted() { return HasArgument(L"--import-dlc"); }
 
 int Run() {
     std::freopen("NUL", "w", stderr);  // the log also writes to stderr: the output is only our own lines
@@ -649,10 +712,7 @@ int Run() {
     std::fflush(stdout);
     Result r;
     try {
-        fs::path source = Argument(L"--import-dlc").value_or(fs::path());
-        if (source.empty()) source = Argument(L"--dlc-files").value_or(fs::path());
-        if (source.empty()) source = InDlcFolder();
-        r = Import(source);
+        r = ImportGiven();
     } catch (const std::exception& e) {
         r.message = std::string("The import stopped unexpectedly: ") + e.what();
     }
@@ -686,6 +746,15 @@ void Program(Bytes& xbe) {
     xbe = std::move(merged);
     g_merged = true;
     LOGR("dlc: the title update is merged into the game's program, sha1 %s", sha1.c_str());
+}
+
+bool Merged() { return g_merged; }
+
+bool UseUpdateCopy(const fs::path& copy) {
+    g_update_copy.clear();
+    if (copy.empty() || !UpdateIsOurs() || !CopyFits(copy)) return false;
+    g_update_copy = copy;
+    return true;
 }
 
 bool Prepare() {

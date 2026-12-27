@@ -34,12 +34,31 @@ struct Result {
     std::string message;  // for the player
 };
 Result Import(const std::filesystem::path& source);
+Result ImportGiven();  // the file on the command line, else what is in dlc\
+
+// an imported plane's archive, content_pf_<plane>.zip; only the published one is Whole
+enum class Plane { Missing, Damaged, Whole };
+Plane ReadPlane(const char* plane, std::vector<uint8_t>& zip);
+
+// the title update's data, autoupdate.zip, and its contentmeta.xbx; false without the published one
+bool ReadUpdate(std::vector<uint8_t>& zip, std::vector<uint8_t>& meta);
+// contentmeta.xbx for another version of one of its files, listed and signed anew; false when it does not list the old one
+bool Relist(std::vector<uint8_t>& meta, const std::vector<uint8_t>& old_file, const std::vector<uint8_t>& new_file);
+std::filesystem::path HddFolder();  // the folder that is the Xbox's hard disk, for this copy of the game
+// is the flag on the command line, as a whole argument and not a piece of a path
+bool HasArgument(const wchar_t* flag);
+bool On();  // for this run, with the command line's say
 
 bool Wanted();  // --import-dlc on the command line
 int Run();      // the process exit code
 
 // at a start, after the launcher, in this order
 void Program(std::vector<uint8_t>& xbe);  // the game's program before it is translated: the update merged in
+bool Merged();                            // was it
+// Another part of the port may bring its own copy of the title update's data (autoupdate.zip and contentmeta.xbx), as the
+// update's files win over the disc's. Its done.txt ties the copy to the imported update. False when the copy cannot be used:
+// it does not match, or a player put an update on the hard disk by hand. Empty: the update as imported
+bool UseUpdateCopy(const std::filesystem::path& folder);
 bool Prepare();  // the packs and the update's data onto the hard disk, or off it. False: use the program as it was before
 
 // the launcher's row

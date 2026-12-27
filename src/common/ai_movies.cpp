@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "campaign_planes.h"
 #include "core/log.h"
 #include "gpu/texture.h"
 #include "gpu/texturedumper.h"
@@ -723,6 +724,25 @@ int MakeTextures() {
     return 0;
 }
 
+// the DLC planes' paint, with the planes in the campaign (campaign_planes.h)
+int MakePlanePaint() {
+    if (campaign_planes::PaintReady()) return 0;
+    g_base += g_span, g_span /= 19;
+    fs::path upscaler = GetTool(kUpscaler, 0.0, 0.5);
+    if (upscaler.empty()) return 1;
+    SayProgress(0.5, "Upscaling the paint of the campaign planes");
+    std::string why;
+    bool ok = campaign_planes::MakePaint([&](const fs::path& in, const fs::path& up) {
+        return RunTool(upscaler, L"-i " + Q(in) + L" -o " + Q(up) + L" -n realesrgan-x4plus -s 4 -f png", upscaler.parent_path());
+    }, why);
+    if (!ok) {
+        Say("The paint of the campaign planes was not made: %s.", why.c_str());
+        return 1;
+    }
+    SayProgress(1, "AI textures made, the campaign planes' paint too");
+    return 0;
+}
+
 int MakeMovies() {
     SayProgress(0, "Looking for the game's movies");
     Game g = FindMovies();
@@ -792,7 +812,9 @@ int Run() {
     // the textures take minutes, the cutscenes most of an hour: the bar is split by time
     if (textures) {
         g_base = 0, g_span = movies ? 0.1 : 1.0;
+        if (!campaign_planes::PaintReady()) g_span *= 0.95;
         rc = MakeTextures();
+        if (rc == 0) rc = MakePlanePaint();
     }
     if (movies && rc == 0) {
         g_base = textures ? 0.1 : 0, g_span = textures ? 0.9 : 1.0;
@@ -901,7 +923,7 @@ bool Running() { return g_running; }
 Job Current() { return g_job; }
 double Progress() { return g_progress; }
 bool Failed() { return g_failed; }
-bool TexturesReady() { return TexturesMade(); }
+bool TexturesReady() { return TexturesMade() && campaign_planes::PaintReady(); }
 
 std::string Message() {
     std::lock_guard<std::mutex> lock(g_mu);

@@ -62,6 +62,13 @@
         "note": "Adds the maps (split-screen and System Link) and the planes and modes (System Link) once offered on Xbox Live, from your own copy of them: pick its .zip above. Windows only.",
         "args": ["--import-dlc"],
         "default": false
+      },
+      {
+        "id": "campaign_planes",
+        "label": "Mod: downloadable planes in the campaign",
+        "note": "A mod, not part of the original downloadable content: puts the Fury, Firebrand, Hellhound and Vampire in the campaign's hangar from the start. The base planes keep their official stats; the upgrades, their stats and prices, and the mission rules are the mod's own. Needs your own copy of the downloadable content: pick its .zip above. Windows only.",
+        "args": ["--campaign-planes"],
+        "default": false
       }
     ]
   },
@@ -542,6 +549,15 @@
         { "label": "On", "set": { "dlc": "true" } }
       ],
       "defaults": { "dlc": "false" }
+    },
+    {
+      "id": "campaign_planes", "label": "Planes in the campaign (mod)", "group": "Downloadable content",
+      "help": "A mod, not part of the original downloadable content. Only after importing your own copy of the planes. They stand in the campaign's hangar from the start with their official stats; the upgrades, their stats and prices, and the mission rules are the mod's own. A change starts a mission saved in the middle again. While off, a save keeps them, and the Devastator is flown in place of one that was selected.",
+      "choices": [
+        { "label": "Off", "set": { "campaign_planes": "false" } },
+        { "label": "On", "set": { "campaign_planes": "true" } }
+      ],
+      "defaults": { "campaign_planes": "false" }
     },
     {
       "id": "cheat_health", "label": "Invincible", "group": "Cheats",

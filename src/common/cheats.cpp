@@ -58,6 +58,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "campaign_hooks.h"
 #include "core/log.h"
 #include "cpu/x86_context.h"
 #include "head_look.h"
@@ -218,7 +219,7 @@ static int g_cap_next[3];
 static bool g_capped = false;  // any of them is set
 
 // (with the title update merged in, its versions of that code are at 0x34E090)
-static bool Manager(uint32_t caller) {
+bool cheats::Manager(uint32_t caller) {
     return (caller >= 0x43000 && caller < 0x45000) || (caller >= 0x34E090 && caller < 0x34E780);
 }
 
@@ -232,12 +233,13 @@ static bool MoneyOn(int m) { return cheats::On(m == 1 ? cheats::g_money : cheats
 
 // at "ret 0x04" (0x4388C) of getVar (0x43830): [esp] = the caller, [esp+4] = the name, eax = the value string
 void Cheats_GetVar(X86Context& ctx, uint8_t* base) {
+    if (campaign_hooks::GetVar(ctx, base)) return;  // the selected plane, when it is not there
     if (!cheats::On(cheats::g_planes) && !cheats::On(cheats::g_money) && !cheats::On(cheats::g_tokens) && !g_capped) return;
     uint32_t caller = Read32(base, ctx.esp);
     uint32_t name = Read32(base, ctx.esp + 4);
     if (!name) return;
     const uint8_t* s = base + name;
-    if (int m = MoneyVar(s); m && !Manager(caller)) {
+    if (int m = MoneyVar(s); m && !cheats::Manager(caller)) {
         if (!MoneyOn(m)) {  // the real amount again: what is written from here on comes from it
             std::fill_n(g_cap_reader[m], kReaders, 0u);
             const uint32_t* other = g_cap_reader[3 - m];
@@ -281,6 +283,7 @@ void Cheats_GetVar(X86Context& ctx, uint8_t* base) {
 // at setVar's entry (0x43890): [esp] = the caller, [esp+4] = the name, [esp+8] = the value string; true returns
 // without the write
 bool Cheats_SetVar(X86Context& ctx, uint8_t* base) {
+    campaign_hooks::SetVar(ctx, base);
     if (!cheats::On(cheats::g_money) && !cheats::On(cheats::g_tokens) && !g_capped) return false;
     uint32_t name = Read32(base, ctx.esp + 4), value = Read32(base, ctx.esp + 8);
     if (!name || !value) return false;

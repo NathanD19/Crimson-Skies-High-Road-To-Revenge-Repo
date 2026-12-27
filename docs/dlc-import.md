@@ -23,7 +23,8 @@ Written with AI assistance (Claude), from the files themselves and the game's ow
 | The four planes | no | yes |
 
 That is the title update's own choice, not the port's. System Link also works without a network, with two players on one PC.
-Everyone in a System Link game should have the same content; mixed games have not been tried. The single player campaign is not changed.
+Everyone in a System Link game should have the same content; mixed games have not been tried. The single player campaign is
+not changed, unless the mod **Planes in the campaign** is on too ([campaign-planes.md](campaign-planes.md)).
 
 ## What it takes
 A `.zip` or folder in any layout, as long as each pack's files are beside their `contentmeta.xbx`:
@@ -84,7 +85,10 @@ programs function by function. CMake puts the list in the executable. `config/ga
 DLC there is no such section, and the recompiler gives the same code as before.
 
 The update also brings data, `autoupdate.zip`, whose files win over the disc's, `ca/res/game.db` with a new campaign's start values among
-them.
+them. A part of the port that changes such a file for the player calls `dlc::UseUpdateCopy` with a folder that has its own `autoupdate.zip` and
+`contentmeta.xbx` (listed and signed again) before `dlc::Prepare()`. Its `done.txt` has three lines, each a name and a SHA-1:
+`update` (the imported `contentmeta.xbx`), `contentmeta.xbx` and `autoupdate.zip` (the copy's). If the copy is missing or anything in
+it does not match, the imported update is used and the log says so. The imported files are never changed.
 
 The sdk's part is one hook, `GameInfo::program`, called with the xbe before it is translated, and a SHA-1 that uses the processor's own
 instructions where it has them: the game checks the three map packs, 25 MB each, every time it starts.
@@ -110,6 +114,8 @@ instructions where it has them: the game checks the three map packs, 25 MB each,
   Plateau with the Fury and Vampire.
 - Without the title update: the three maps are listed in Split Screen (with the text of another map below them), and Lost Plateau flies.
 - The campaign with the DLC on: the hangar with an older save, and the start of a new campaign's first mission.
+- `UseUpdateCopy`, with a test build that stops before the game: the copy put in place, built again, switched off, deleted, unfinished,
+  changed afterwards, wrongly signed and made from another update; and the `dlc` folder deleted by hand.
 - Not tested: VR, the other 3D modes, the cheat for all planes, the launcher's file dialog, starting the game from RecompLauncher and installing it
   from its catalog, two PCs over a network, a game between players with and without the DLC, Xbox Live replacements, and a match with the
   untouched USA disc program (its merge is only checked by SHA-1).
