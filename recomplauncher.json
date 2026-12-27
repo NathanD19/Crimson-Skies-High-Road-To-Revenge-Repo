@@ -40,6 +40,13 @@
         "note": "If you own the game in the Xbox app on this PC: converts its install into the assets folder as CrimsonSkies.iso (4.4 GB, a few minutes), then pick that file as your disc. Windows only.",
         "args": ["--import-store"],
         "default": false
+      },
+      {
+        "id": "import_save",
+        "label": "Import saves from the Xbox Store version",
+        "note": "Experimental. At the next start, copies the Xbox app version's saves on this PC into this game (the originals are not changed). Windows only.",
+        "args": ["--import-save"],
+        "default": false
       }
     ]
   },

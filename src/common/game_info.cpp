@@ -8,6 +8,7 @@
 #include "kbm.h"
 #include "launcher.h"
 #include "quit_box.h"
+#include "save_job.h"
 #include "stereo_keys.h"
 #include "store_job.h"
 #include "updater.h"
@@ -51,6 +52,7 @@ bool GameArgument() {
 // the launcher first, which may change any setting; then what depends on the settings
 void Startup() {
     bool named = GameArgument();
+    save_job::Defer();  // before the steps below, which may end the program
     if (store_job::Wanted()) std::exit(store_job::Run());  // --import-store: the Xbox Store conversion alone, no game
     if (named) store_job::FromGameArgument(app::Get().game_path);  // --game named a Store package: imported first
     if (ai_movies::Wanted()) std::exit(ai_movies::Run());  // the setup step (AI cutscenes) alone, no game
@@ -139,7 +141,7 @@ const app::GameInfo app::kGame = {
     .load = LoadMore,                      // reads more from the settings file's toml::table
     .save = SaveMore,                      // writes more into it
     .init = Startup,                      // after the settings load, before the window and boot
-    .loaded = nullptr,                    // image in memory, before its entry point runs
+    .loaded = save_job::Loaded,           // image in memory, before its entry point runs: a save import
     .window = nullptr,                    // the game window is up
     .message = Message,      // window messages first; true takes one
     .ui = Ui,              // ImGui drawing each frame

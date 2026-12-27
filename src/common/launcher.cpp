@@ -16,6 +16,7 @@
 #include "stereo_keys.h"
 #include "store_job.h"
 #include "store_import.h"
+#include "save_job.h"
 #include "updater.h"
 #include "widescreen.h"
 
@@ -25,6 +26,7 @@
 #include <windows.h>
 
 #include <commdlg.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -204,7 +206,7 @@ const Choice kLanguages[] = {{1, "English"}, {3, "German (text and voices)"}, {4
                              {7, "Korean (text)"}, {8, "Chinese, traditional (text)"}};
 const Choice kAudio[] = {{0, "Automatic"}, {1, "Stereo"}, {2, "5.1 surround"}, {3, "Mono"}};
 
-enum Row { kStart, kGame, kStore, kUpdate, kDisplayMode, kResolution, kAspect, kStereo, kStereoDepth, kStereoCrosshair, kLeiaLinear, kStereoReset, kVrMenu, kXrHeadLook, kXrLevel, kXrHudLock, kXrHudSize, kXrCamBack, kXrEyeHeight, kXrBoost, kRenderRes, kAntiAlias, kUpscaler, kSharpen, kFiltering, kTextures, kVideoUpscale, kAiMovies, kAiTextures, kSharpText, kVsync, kFrameRate, kFov, kDraw, kHud, kSway, kFpsCounter, kDevice, kKeyPlayer, kBindings, kMouseMode, kMouse, kMousePitch, kHotas, kHotasDead, kTriggers, kCrash,
+enum Row { kStart, kGame, kStore, kSave, kUpdate, kDisplayMode, kResolution, kAspect, kStereo, kStereoDepth, kStereoCrosshair, kLeiaLinear, kStereoReset, kVrMenu, kXrHeadLook, kXrLevel, kXrHudLock, kXrHudSize, kXrCamBack, kXrEyeHeight, kXrBoost, kRenderRes, kAntiAlias, kUpscaler, kSharpen, kFiltering, kTextures, kVideoUpscale, kAiMovies, kAiTextures, kSharpText, kVsync, kFrameRate, kFov, kDraw, kHud, kSway, kFpsCounter, kDevice, kKeyPlayer, kBindings, kMouseMode, kMouse, kMousePitch, kHotas, kHotasDead, kTriggers, kCrash,
            kCheatMenu, kCheatHealth, kCheatAmmo, kCheatBoost, kCheatPlanes, kCheatMoney, kCheatTokens, kCheatKeys, kAudioOut, kLanguage, kLauncherAtStart, kReset, kQuit, kVrBack,
            kDisplayMenu, kGraphicsMenu, kPicturesMenu, kStereoMenu, kControlsMenu, kSoundMenu, kRows };
 
@@ -217,7 +219,7 @@ struct Page {
 enum { kMainPage, kDisplayPage, kGraphicsPage, kPicturesPage, kStereoPage, kVrPage, kControlsPage, kSoundPage, kCheatPage };
 const Page kPages[] = {
     {-1, -1, "HIGH ROAD TO REVENGE  -  PC RECOMPILATION",
-     {kStart, kGame, kStore, kUpdate, kDisplayMenu, kGraphicsMenu, kPicturesMenu, kStereoMenu, kControlsMenu, kSoundMenu,
+     {kStart, kGame, kStore, kSave, kUpdate, kDisplayMenu, kGraphicsMenu, kPicturesMenu, kStereoMenu, kControlsMenu, kSoundMenu,
       kCheatMenu, kLauncherAtStart, kReset, kQuit}},
     {kDisplayMenu, kMainPage, "DISPLAY",
      {kDisplayMode, kResolution, kAspect, kHud, kVsync, kFrameRate, kFpsCounter, kVrBack}},
@@ -367,6 +369,7 @@ const char* Label(int row) {
         case kStart: return "START GAME";
         case kGame: return "Game";
         case kStore: return "Xbox Store version";
+        case kSave: return "Import a save";
         case kUpdate: return "Updates";
         case kDisplayMode: return "Display mode";
         case kResolution: return "Resolution";
@@ -453,6 +456,10 @@ const char* Note(int row) {
             else note = "Own the game from the Xbox app (PC)? Enter: finds it and makes a disc image in assets (4.4 GB, a few minutes), or pick its DefaultPackage file.";
             return note.c_str();
         }
+        case kSave:
+            return save_job::Requested()
+                       ? "The save is imported when the game starts. Enter: not this time."
+                       : "Bring a save from the Xbox Store version, xemu or an Xbox (experimental). Enter: find or choose it. The original is not changed.";
         case kUpdate: {
             static std::string note;  // the returned pointer outlives this frame's call
             switch (updater::GetState()) {
@@ -567,6 +574,7 @@ std::string Value(int row) {
                 return b;
             }
             return store_job::Failed() ? "Could not import - choose file" : "Import...";
+        case kSave: return save_job::Requested() ? "On start" : "Import...";
         case kUpdate:
             switch (updater::GetState()) {
                 case updater::State::Checking: return "Checking...";
@@ -817,6 +825,54 @@ void StoreAction() {
     if (!package.empty()) store_job::Start(package);
 }
 
+// a folder dialog for a save; the path, or empty
+std::filesystem::path BrowseSaves() {
+    std::filesystem::path picked;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IFileOpenDialog* dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+        dialog->SetTitle(L"Choose the save folder (it holds CrimsonData.txt), or a folder above it");
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dialog->Show(g_hwnd)) && SUCCEEDED(dialog->GetResult(&item))) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) picked = path;
+            CoTaskMemFree(path);
+            item->Release();
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    MSG m;  // the closing key or click must not reach the launcher (as in BrowseGame)
+    while (PeekMessageW(&m, g_hwnd, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE)) {}
+    while (PeekMessageW(&m, g_hwnd, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE)) {}
+    ImGuiIO& io = ImGui::GetIO();
+    io.ClearEventsQueue();
+    io.ClearInputKeys();
+    io.ClearInputMouse();
+    g_input_cooldown = 15;
+    return picked;
+}
+
+// Enter or a click on Import a save: the Store version's saves on this PC or a folder; again: not this time
+void SaveAction() {
+    if (save_job::Requested()) return save_job::Request({});
+    std::filesystem::path source = save_job::FindStore();
+    if (!source.empty()) {
+        int answer = MessageBoxW(g_hwnd,
+                                 L"Saves of the Xbox Store version were found on this PC.\n\nYes: import those.\nNo: choose "
+                                 L"another save folder (xemu, Xbox).",
+                                 L"Import a save", MB_YESNOCANCEL | MB_ICONQUESTION);
+        g_input_cooldown = 15;
+        if (answer == IDCANCEL) return;
+        if (answer == IDNO) source.clear();
+    }
+    if (source.empty()) source = BrowseSaves();
+    save_job::Request(source);
+}
+
 // Enter or a click on AI cutscenes: stop a run, else make what is missing, else switch them on or off
 void AiAction() {
     AiState st = Ai();
@@ -839,7 +895,7 @@ void AiTexAction() {
     }
 }
 
-bool HasOption(int row) { return row != kStart && row != kGame && row != kStore && row != kQuit && row != kBindings && row != kReset && row != kStereoReset && row != kVrBack && PageOf(row) < 0; }
+bool HasOption(int row) { return row != kStart && row != kGame && row != kStore && row != kSave && row != kQuit && row != kBindings && row != kReset && row != kStereoReset && row != kVrBack && PageOf(row) < 0; }
 
 // the second press of Reset settings; the launcher's own rows show the defaults at once
 void ResetSettings() {
@@ -1136,12 +1192,12 @@ Result Draw(int& sel, float scale) {
         if (hover && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) sel = r;
         if (r == sel) DrawHighlight(dl, a, b, fs, scale);
         float ty = a.y + (row_h - fs) / 2;
-        bool action = r == kStart || r == kGame || r == kStore || r == kQuit || r == kBindings || r == kUpdate || r == kReset || r == kStereoReset || PageOf(r) >= 0 || r == kVrBack ||
+        bool action = r == kStart || r == kGame || r == kStore || r == kSave || r == kQuit || r == kBindings || r == kUpdate || r == kReset || r == kStereoReset || PageOf(r) >= 0 || r == kVrBack ||
                       r == kAiMovies || r == kAiTextures;
         ImU32 col = r == kStart ? (GameReady() ? kGold : kGrey) : r == sel ? kWhite : kGrey;
         dl->AddText(ImVec2(p0.x + pad, ty), r == kStart && r == sel ? kWhite : col, Label(r));
-        if (HasOption(r) || r == kGame || r == kStore || r == kBindings || PageOf(r) >= 0 || r == kStereoReset || (r == kReset && g_reset_armed)) {
-            std::string v = r == kBindings || PageOf(r) >= 0 ? std::string(">") : r == sel && r != kGame && r != kStore && r != kReset && r != kStereoReset && (r != kAiMovies || Ai().complete) && (r != kAiTextures || AiTex().complete) ? "<  " + Value(r) + "  >" : Value(r);
+        if (HasOption(r) || r == kGame || r == kStore || r == kSave || r == kBindings || PageOf(r) >= 0 || r == kStereoReset || (r == kReset && g_reset_armed)) {
+            std::string v = r == kBindings || PageOf(r) >= 0 ? std::string(">") : r == sel && r != kGame && r != kStore && r != kSave && r != kReset && r != kStereoReset && (r != kAiMovies || Ai().complete) && (r != kAiTextures || AiTex().complete) ? "<  " + Value(r) + "  >" : Value(r);
             float vw = ImGui::CalcTextSize(v.c_str()).x;
             ImU32 vc = r == kGame && g_game.probe != app::GameProbe::Match ? kAccent
                        : r == kUpdate && updater::GetState() == updater::State::Available ? kGold
@@ -1164,6 +1220,7 @@ Result Draw(int& sel, float scale) {
         else if (sel == kStart) result = Result::Start;
         else if (sel == kGame && BrowseGame() && GameReady()) sel = kStart;  // next Enter starts the game
         else if (sel == kStore) StoreAction();
+        else if (sel == kSave) SaveAction();
         else if (sel == kQuit) result = Result::Quit;
         else if (sel == kBindings) OpenBindings();
         else if (PageOf(sel) >= 0) {
