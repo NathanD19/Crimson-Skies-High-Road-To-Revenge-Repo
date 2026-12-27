@@ -8,8 +8,8 @@ downloads any. Off by default, Windows only.
 Written with AI assistance (Claude), from the files themselves and the game's own code.
 
 ## Using it
-- Launcher: **Downloadable content**, then **Import**. Pick the `.zip` your copy is in, or any `contentmeta.xbx` inside its folder: the
-  whole folder is searched. When it is done, **Planes, maps and modes** is on; the same row turns it off again.
+- Launcher: **Downloadable content**, then **Import**. Pick the `.zip` your copy is in, or any `contentmeta.xbx` inside its folder:
+  the packs and the update beside it are found too. When it is done, **Planes, maps and modes** is on; the same row turns it off again.
 - Command line: `CrimsonSkies.exe --import-dlc=<zip, folder or contentmeta.xbx>` (no window; `progress <0-1> <text>` lines; exit 0
   on success, and `dlc` is switched on). Without a path it takes `--dlc-files=<path>`, else what is in `dlc\`.
   `--dlc` and `--no-dlc` switch it for one run.
@@ -54,7 +54,7 @@ can be played. The European title update has the same data but another program, 
   they are put there (as a second name of the same file, or a copy if the drive cannot do that); with it off they are taken away.
   Files that a player put there by hand stay when the DLC is off; when it is on, the imported ones take their place.
 - `hdd\dlc-update.txt`: the SHA-1 of the update's `contentmeta.xbx` that was put there, so that it can be taken away again, also after
-  the `dlc` folder was deleted.
+  the `dlc` folder was deleted. `hdd\dlc-packs.txt` is the same for the packs.
 - Saves, the disc image and the game's files are not touched.
 
 ## Formats

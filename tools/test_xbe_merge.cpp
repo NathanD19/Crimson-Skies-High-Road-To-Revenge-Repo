@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     if (argc < 4) return std::printf("usage: test_xbe_merge <title_update.txt> <update default.xbe> <disc default.xbe>...\n"), 2;
     Bytes text = Load(argv[1]), update = Load(argv[2]);
     std::string list(text.begin(), text.end());
+    if (update.empty()) return std::printf("%s could not be read\n", argv[2]), 1;
     int bad = 0;
     auto check = [&](const char* what, bool ok, const std::string& note) {
         std::printf("%s  %s  %s\n", ok ? "ok  " : "FAIL", what, note.c_str());
@@ -39,6 +40,10 @@ int main(int argc, char** argv) {
     auto always = [](std::string answer) { return [answer](const Bytes&) { return answer; }; };
     for (int i = 3; i < argc; i++) {
         Bytes disc = Load(argv[i]), out;
+        if (disc.empty()) {
+            check(argv[i], false, "could not be read");
+            continue;
+        }
         std::string error = xbe_merge::Apply(list, disc, update, Sha1, out);
         check(argv[i], error.empty(), error.empty() ? Sha1(out) : error);
 
