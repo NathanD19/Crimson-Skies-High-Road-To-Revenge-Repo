@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/banner.png" alt="Crimson Skies: High Road to Revenge Recompiled" width="520">
+</p>
+
 # Crimson Skies: High Road to Revenge — native PC recompilation
 
 <a href="https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/total?style=flat-square&label=downloads"></a> <a href="https://github.com/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nacholuver1/Crimson-Skies-High-Road-To-Revenge-Repo?style=flat-square&label=release"></a> <img alt="Windows x64" src="https://img.shields.io/badge/Windows_x64-0078D6?style=flat-square"> <img alt="Linux x64 (experimental)" src="https://img.shields.io/badge/Linux_x64-experimental-333333?style=flat-square&logo=linux&logoColor=white"> <img alt="Android (experimental)" src="https://img.shields.io/badge/Android-experimental-3DDC84?style=flat-square&logo=android&logoColor=white"> <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
