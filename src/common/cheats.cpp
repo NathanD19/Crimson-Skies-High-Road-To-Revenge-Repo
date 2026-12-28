@@ -74,7 +74,13 @@ bool g_tokens = false;
 bool g_keys = true;
 
 // the window thread flips these while the game's threads read them; the settings hold them as plain bools
+#ifdef __cpp_lib_atomic_ref
 static bool On(bool& flag) { return std::atomic_ref<bool>(flag).load(std::memory_order_relaxed); }
+static void Set(bool& flag, bool on) { std::atomic_ref<bool>(flag).store(on, std::memory_order_relaxed); }
+#else  // the Android NDK's C++ library has no std::atomic_ref yet
+static bool On(bool& flag) { return __atomic_load_n(&flag, __ATOMIC_RELAXED); }
+static void Set(bool& flag, bool on) { __atomic_store_n(&flag, on, __ATOMIC_RELAXED); }
+#endif
 
 bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     // F10 arrives as a system key (it opens the window menu otherwise)
@@ -90,7 +96,7 @@ bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     for (const Key& k : kKeys) {
         if (wp != k.vk) continue;
         const bool on = !On(*k.on);  // only this thread writes them once the game runs
-        std::atomic_ref<bool>(*k.on).store(on, std::memory_order_relaxed);
+        Set(*k.on, on);
         std::string note = std::string("Cheat: ") + k.name + (on ? " ON" : " off");
         LOGR("%s (key F%d)", note.c_str(), int(k.vk - VK_F1 + 1));
         app::PostNote(note);

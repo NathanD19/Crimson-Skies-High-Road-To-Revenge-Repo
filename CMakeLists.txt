@@ -25,7 +25,7 @@ endif()
 # Linux (milestone M0, headless): the runtime and the generated code in one executable, the game's hooks that need no
 # Windows, a stand-in GameInfo; the Windows launcher, updater, keyboard and mouse and the rest stay out
 # macOS builds the same way (tools/build_mac.sh), natively for Apple Silicon, with MoltenVK as the Vulkan driver
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ANDROID)
     include(${SDK}/cmake/XbeRecomp-linux.cmake)
     # tools/ci_linux.sh: first only the recompiler, which then makes the folder XBE_GEN_DIR names
     if(XBE_RECOMP_ONLY)
@@ -47,6 +47,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     target_include_directories(CrimsonSkies_host PRIVATE third_party/miniz)
     target_compile_definitions(CrimsonSkies_host PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
     target_compile_definitions(CrimsonSkies_host PRIVATE CS_VERSION="${PROJECT_VERSION}")
+    if(ANDROID AND TARGET csdisc)  # the setup screen's library also imports the DLC
+        target_sources(csdisc PRIVATE src/linux/dlc_jni_android.cpp src/common/dlc.cpp third_party/miniz/miniz.c
+            ${SDK}/runtime/core/log.cpp ${SDK}/runtime/kernel/crypto.cpp)
+        target_include_directories(csdisc PRIVATE third_party/miniz)
+        target_compile_definitions(csdisc PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+        target_link_libraries(csdisc PRIVATE log)
+    endif()
     # with -DXBE_BUILD_RECOMP=ON: <build>/dist, the folder a player's copy ships (the driver that builds the game's code
     # on first start, xbe_recomp, the recipe); no generated code in it
     if(XBE_BUILD_RECOMP AND NOT APPLE)
