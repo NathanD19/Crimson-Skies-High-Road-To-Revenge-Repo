@@ -495,7 +495,7 @@ void Start(bool update_good) {
     } else if (!g_why.empty()) {
         Without(g_why);
     }
-    campaign_hooks::Set(g_planes);
+    campaign_hooks::Set(g_planes, false);
     campaign_scenes::Set(g_scenes ? g_planes : 0);
 }
 
