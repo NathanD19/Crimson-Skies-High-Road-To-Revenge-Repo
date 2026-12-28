@@ -46,7 +46,7 @@ namespace {
 using campaign::Bytes;
 using file_tools::ReadFile;
 
-constexpr char kRecipe[] = "campaign planes 1";  // another value makes the files again
+constexpr char kRecipe[] = "campaign planes 2";  // another value makes the files again
 
 struct GameFile {
     const char* name;
@@ -497,7 +497,7 @@ void Start(bool update_good) {
     } else if (!g_why.empty()) {
         Without(g_why);
     }
-    campaign_hooks::Set(g_planes, false);  // false: Build does not make the Mini-Gyro's upgrade yet
+    campaign_hooks::Set(g_planes, g_used);  // the Mini-Gyro's upgrade needs no download
     campaign_scenes::Set(g_scenes ? g_planes : 0);
 }
 
