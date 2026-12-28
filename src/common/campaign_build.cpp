@@ -75,10 +75,10 @@ public:
           files_(Unzip(pack)), records_(LoadPlane(File(theirs + ".bin"))) {
         for (int i = 0; i < 2; i++) {
             entry[i] = Entry(number, i);
-            // the enemy Fury's entries and files have names of their own, its pictures are two that no screen of the game shows
+            // the Fury's entries have the enemy's names, its pictures are two that no screen of the game shows
             model[i] = "airplanepf_" + key + Up(i) + ".x";
             root[i] = fury() ? std::string("AirplanePF_Fury") + Up(i) : "Airplane" + entry[i];
-            skin[i] = fury() ? (i ? "fury_navajo.tga" : "fury_cajun.tga") : key + "_pf" + Up(i) + ".tga";
+            skin[i] = key + "_pf" + Up(i) + ".tga";
             sign[i] = "UI_pandora_planestats_" + entry[i] + ".tga";
             picture[i] = fury() ? std::string("UI_Pandora_Stats_Seaplane") + Up(i) + ".tga"
                                 : "UI_Pandora_Stats_" + name + (i ? "_Upgrade" : "") + ".tga";
@@ -437,6 +437,14 @@ void AddArms(Table& scene, int stands) {
     }
 }
 
+// The missions' enemy Furies are spawned from the names the player's Fury takes: before that, theirs are copied
+void KeepEnemies(Table& db) {
+    for (int i = 0; i < 2; i++) {
+        const GroupRef was = db.Need(Entry(0, i != 0));
+        db.CopyFrom(db, *was, kEnemyFury[i], {});
+    }
+}
+
 }  // namespace
 
 std::string Entry(int plane, bool upgraded) {
@@ -511,6 +519,9 @@ Outputs Build(const Inputs& in, const Progress& progress) {
     const MiniGyro::Named drawings = mini_gyro.Drawings(stock, page_like, sign_like);
     changed_planes[Lower(kRes + MiniGyro::kNormal + ".bin")] = mini_gyro.File(false, drawings);
     new_planes.emplace_back(kRes + MiniGyro::kUpgraded + ".bin", mini_gyro.File(true, drawings));
+    const bool enemies_move = !planes.empty() && planes.front().fury();
+    if (enemies_move)
+        for (int i = 0; i < 2; i++) new_planes.emplace_back(kRes + kEnemyFury[i] + ".bin", airplanes.Read(kRes + Entry(0, i != 0) + ".bin"));
     out.airplanes = airplanes.With(std::move(changed_planes), new_planes);
 
     step(.1, "Adding the planes to the game's tables");
@@ -523,13 +534,21 @@ Outputs Build(const Inputs& in, const Progress& progress) {
         if (Ends(file, ".db")) db.Check();  // in a mission the order of the groups is their meaning
         return db.Save();
     };
-    auto each = [&](const std::string& file, void (Plane::*how)(Table&) const, const std::function<void(Table&)>& upgrade) {
+    auto each = [&](const std::string& file, void (Plane::*how)(Table&) const, const std::function<void(Table&)>& upgrade,
+                    const std::function<void(Table&)>& first = {}) {
         changed[kRes + file] = change(file, [&](Table& db) {
+            if (first) first(db);
             for (const Plane& plane : planes) (plane.*how)(db);
             upgrade(db);
         });
     };
-    each("airplane.db", &Plane::Airplane, MiniGyro::Airplane);
+    each("airplane.db", &Plane::Airplane, MiniGyro::Airplane, [&](Table& db) {
+        if (enemies_move) KeepEnemies(db);
+    });
+    for (int i = 0; enemies_move && i < 2; i++) {
+        const std::string file = i ? "airplaneai_fury_navajo.db" : "airplaneai_fury_cajun.db";
+        changed[kRes + file] = change(file, [&](Table& db) { db.Set("AirplaneSpawner", {{"Type", std::string(kEnemyFury[i])}}); });
+    }
     each("guns.db", &Plane::Guns, MiniGyro::Guns);
     each("projectiles.db", &Plane::Projectiles, MiniGyro::Projectiles);
     each("pandoraplaneupgrade_screen.db", &Plane::UpgradeScreen,
