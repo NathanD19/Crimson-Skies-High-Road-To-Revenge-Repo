@@ -141,7 +141,7 @@ struct Hand {
     bool mirrored;
 };
 const Hand kHands[] = {
-    {"fury_navajo", 102 + 17.25, 64 + 14.75, 200, 42, {102, 64, 138, 95}, 1, false},
+    {"fury_pf_upgrade", 102 + 17.25, 64 + 14.75, 200, 42, {102, 64, 138, 95}, 1, false},
     {"firebrand_pf_upgrade", 192 + 19.5, 25 + 14, 200, 37, {192, 25, 230, 53}, .6f, false},
     {"firebrand_pf_upgrade", 22 + 22.25, 202 + 14.25, 180, 40.5, {22, 202, 64, 231}, 1, false},
     {"vampire_pf_upgrade", 52 + 30, 4 + 17.5, 180, 60, {52, 4, 118, 42}, .8f, true},
@@ -214,9 +214,9 @@ Paints FindPaints(const Bytes& disc, const Bytes& made) {
     for (int plane = 0; plane < kPlanes; plane++)
         for (bool upgraded : {false, true}) {
             const std::string file = "ca/res/" + Entry(plane, upgraded) + ".bin";
-            if (!archive.Has(file)) continue;
-            const std::string worn = plane == 0 ? upgraded ? "fury_navajo" : "fury_cajun"
-                                                : Lower(kPlaneNames[plane]) + (upgraded ? "_pf_upgrade" : "_pf");
+            // without the Fury's pack the files of its names are the enemy's, which keeps its own paint
+            if (!archive.Has(file) || (plane == 0 && !archive.Has("ca/res/" + std::string(kEnemyFury[0]) + ".bin"))) continue;
+            const std::string worn = Lower(kPlaneNames[plane]) + (upgraded ? "_pf_upgrade" : "_pf");
             int skin = -1;
             std::vector<Paint> wrecks;
             for (const Record& r : LoadPlane(archive.Read(file))) {
