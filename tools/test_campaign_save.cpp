@@ -116,11 +116,13 @@ void Bytes(uint32_t at, std::initializer_list<uint8_t> bytes) { std::copy(bytes.
 
 bool Map(const std::vector<uint8_t>& xbe) {
     const uint32_t base = U32(xbe, 0x104), count = U32(xbe, 0x11C), table = U32(xbe, 0x120) - base;
-    if (base != kFirst || count > 64) return false;
-    std::memcpy(At(base), xbe.data(), std::min<size_t>(U32(xbe, 0x108), 0x1000));
+    const size_t head = std::min<size_t>(U32(xbe, 0x108), 0x1000);
+    if (base != kFirst || count > 64 || head > xbe.size()) return false;
+    std::memcpy(At(base), xbe.data(), head);
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t s = table + i * 56, to = U32(xbe, s + 4), raw = U32(xbe, s + 12), size = U32(xbe, s + 16);
-        if (size_t(raw) + size > xbe.size() || to < kFirst || to + size > kFirst + kSize) return false;
+        if (raw > xbe.size() || size > xbe.size() - raw) return false;
+        if (to < kFirst || to > kFirst + kSize || size > kFirst + kSize - to) return false;
         std::memcpy(At(to), xbe.data() + raw, size);
         if (to == 0x34A000) g_save = 0x34E090;
     }
