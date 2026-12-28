@@ -739,9 +739,10 @@ Result Import(const fs::path& given) {
 Result ImportGiven() {
     fs::path source = Argument(L"--import-dlc").value_or(fs::path());
     if (source.empty()) source = Argument(L"--dlc-files").value_or(fs::path());
-    if (source.empty()) source = InDlcFolder();
+    const bool named = !source.empty();
+    if (!named) source = InDlcFolder();
     if (std::error_code ec; !fs::exists(source, ec))
-        return {false, "No downloaded content was found. Choose its .zip, or put it in the folder dlc beside the game."};
+        return {false, "No downloaded content was found. Choose its .zip, or put it in the folder dlc beside the game.", named};
     return Import(source);
 }
 

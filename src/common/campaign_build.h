@@ -24,7 +24,7 @@ struct Inputs {
     Bytes bridge;     // PandoraBridge.bin
     Bytes airplanes;  // airplanes.zip
     Bytes data;       // data.zip
-    Bytes packs[kPlanes];  // content_pf_<plane>.zip; empty: that plane is left out
+    Bytes packs[kPlanes];  // content_pf_<plane>.zip; empty: that plane is left out, and all of them may be
 };
 struct Outputs {
     Bytes bridge, airplanes, data;

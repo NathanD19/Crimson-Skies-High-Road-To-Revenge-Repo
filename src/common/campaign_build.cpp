@@ -421,7 +421,10 @@ Outputs Build(const Inputs& in, const Progress& progress) {
     planes.reserve(kPlanes);
     for (int i = 0; i < kPlanes; i++)
         if (!in.packs[i].empty()) planes.emplace_back(i, in.packs[i], names);
-    if (planes.empty()) throw std::runtime_error("none of the four downloadable planes is there");
+    if (planes.empty()) {  // no downloads: the game's own files, for the mod's changes that need none
+        step(0, "Done");
+        return {in.bridge, in.airplanes, in.data};
+    }
 
     std::map<std::string, Place> hangar = LevelTextures(in.bridge);
     auto texture = [&](const std::string& name) {
