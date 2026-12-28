@@ -106,8 +106,8 @@ game data: on first start the phone builds the game from your own disc image.
 2. Copy the `.iso` to the phone's Download folder, open the APK and allow the install.
 3. Tap **Choose disc image**, keep the screen on until **Play** appears (about 3 minutes on the tested phone).
 
-With your own copy of the downloadable content as a `.zip`, **Import downloaded content** and the **Campaign planes**
-switch on the start screen let you fly the four downloadable planes in the story. The extra maps and modes cannot be
+The **Campaign planes** switch on the start screen adds an upgrade for the Mini-Gyro. With your own copy of the downloadable
+content as a `.zip`, **Import downloaded content** and the same switch let you fly the four downloadable planes in the story. The extra maps and modes cannot be
 played there.
 
 Bluetooth and USB controllers work, and touch controls show when none is connected. Cheats are on the start screen, or

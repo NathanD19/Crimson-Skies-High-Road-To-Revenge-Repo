@@ -126,11 +126,14 @@ In the game, on one PC with Windows 11 and a GeForce RTX 5090, mostly in unatten
   flown, with the hover, zoom, boost, sniper gun and damage; landed at the Pandora's dock and flown out again;
 - the same save with the option off, then opened, flown and saved in 1.29.1 (the normal Mini-Gyro both times), then with the option on,
   the downloads and the title update: the upgrade was back. The files of the version before were made again first;
+- the missions that ask for the Mini-Gyro, with the upgraded one and without the downloads: Gauntlet, Betty's rescue and Arixo's
+  delivery job accept it, carry on to their end and keep the upgrade. Test controls skipped the flying and shooting, so nobody has
+  flown these missions with it from start to end;
 - the title update and the planes together, with a build that stops before the game: either both are in use, or the planes are left out;
 - missing, damaged and cut short downloads, and files of the mod deleted or damaged: the game starts each time;
 - the tick in RecompLauncher 0.95.0-beta.2, with a local build.
 
-Not tested: the missions that ask for the Mini-Gyro with the upgraded one (their rules were only read), its upgrade with the Store
+Not tested: the missions that ask for the Mini-Gyro with the upgraded one and the downloads, its upgrade with the Store
 version, the launcher's texts about it on the screen, a whole campaign from start to end with Gauntlet and the sea cave, the
 Firebrand and the Hellhound in a mission with the Store version, landing and taking off with the Store version, the Fury and the
 Firebrand at a service station, VR, other languages, other graphics cards, starting the game from RecompLauncher, and the Linux and
