@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: Release version
-      description: From the download's file name, e.g. 1.27.0 (the Android app is 1.26.0). Say so if you built it from source (and which commit).
+      description: From the download's file name, e.g. 1.27.0 (the Android app is 1.29.1). Say so if you built it from source (and which commit).
       placeholder: "1.27.0"
     validations:
       required: true

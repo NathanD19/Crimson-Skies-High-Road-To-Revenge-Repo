@@ -60,7 +60,7 @@ The full licence texts are in the download's `licenses` folder (in the Android a
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.4.304 | all | Apache-2.0 / MIT | `vulkan-headers.txt` |
 | [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) 1.8.2505.1 interface headers (no DXC binary is shipped) | all | LLVM (NCSA) / MIT | `dxc-headers.txt` |
 | [Dear ImGui](https://github.com/ocornut/imgui) 1.91.0, with stb and the ProggyClean font | Windows | MIT / public domain | `dear-imgui.txt`, `stb-in-imgui.txt`, `proggyclean-font.txt` |
-| [miniz](https://github.com/richgel999/miniz) 3.0.2 | Windows | MIT | `miniz.txt` |
+| [miniz](https://github.com/richgel999/miniz) 3.0.2 | Windows, Linux, Android | MIT | `miniz.txt` |
 | [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) 1.1.65, with JsonCpp | Windows | Apache-2.0; MIT / public domain | `openxr.txt`, `jsoncpp.txt` |
 | [LLVM](https://llvm.org) Clang and LLD 23.1.6, shipped in `compiler\` to build the game's code on the player's PC | Windows | Apache-2.0 with LLVM exceptions | `llvm.txt` |
 | Inside them: BLAKE3, OpenBSD regex, xxHash, ConvertUTF, MD5, SipHash, rpmalloc | Windows, Android | Apache-2.0 / CC0, BSD, Unicode, public domain | `llvm-bundled.txt` |

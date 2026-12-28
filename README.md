@@ -106,7 +106,7 @@ played there.
 Bluetooth and USB controllers work, and touch controls show when none is connected. Cheats are on the start screen, or
 press **Select** (on screen: **BACK**) while playing. Do not move or delete the `.iso`; uninstalling the app deletes its
 saves. Tested on one phone only (Samsung Galaxy S23 FE); long sessions, heat and battery use are untested. The Android
-source code is not in this repository yet.
+source is in `android/`; to build it, see [docs/ANDROID.md](docs/ANDROID.md).
 
 ### macOS (experimental)
 
