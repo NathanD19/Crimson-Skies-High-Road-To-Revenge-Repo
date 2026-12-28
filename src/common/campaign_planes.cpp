@@ -46,7 +46,7 @@ namespace {
 using campaign::Bytes;
 using file_tools::ReadFile;
 
-constexpr char kRecipe[] = "campaign planes 1";  // another value makes the files again
+constexpr char kRecipe[] = "campaign planes 3";  // another value makes the files again
 
 struct GameFile {
     const char* name;

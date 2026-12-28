@@ -34,6 +34,8 @@ price are the mod's. The upgrades are all its own:
   shine are made on the player's PC from the game's and the downloads' own files.
 - **Missions:** the two parts of Gauntlet and the sea cave ask which plane is flown, so they get rules for the added ones. Nothing
   changes there for the game's own planes.
+- **Enemy Furies:** some missions have them, on the entry names the added Fury uses. The made files give the enemies copies of
+  the disc's entries and plane files under other names, so they fly, fight and look as on the disc.
 - **Landing and taking off:** the downloads have no scenes for this. An added plane plays those of the game's plane nearest in size:
   the Fury the Gangster's, the Firebrand the Piranha's, the Hellhound the CopPlane's (on a strip the Piranha's), the Vampire the Desert
   Fox's. Flaps, rudders and propeller do not move, and Nathan does not climb out. The planes have no wheels, so on a strip they stop a
