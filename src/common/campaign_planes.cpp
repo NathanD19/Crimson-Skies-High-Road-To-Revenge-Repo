@@ -536,7 +536,7 @@ int Run(const std::string& game) {
     } catch (const std::exception& e) {
         why = e.what();
     }
-    std::printf("progress 1.000 Failed: %s\n", why.c_str());
+    say(1, ("Failed: " + why).c_str());
     return 1;
 }
 #endif
